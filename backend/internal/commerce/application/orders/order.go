@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	ordersdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/orders"
+	ordersdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/orders"
 )
 
 // SaleSnapshotVerifier verifies whether a course is eligible for purchase from learning.

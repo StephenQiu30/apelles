@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	paymentshttp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/adapter/http/payments"
-	refundshttp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/adapter/http/refunds"
-	paymentsapp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/application/payments"
-	refundsapp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/application/refunds"
-	ordersdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/orders"
-	refundsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/refunds"
+	paymentshttp "github.com/StephenQiu30/apelles/backend/internal/commerce/adapter/http/payments"
+	refundshttp "github.com/StephenQiu30/apelles/backend/internal/commerce/adapter/http/refunds"
+	paymentsapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/payments"
+	refundsapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/refunds"
+	ordersdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/orders"
+	refundsdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/refunds"
 )
 
 func payOrderForTest(t *testing.T, env *testCommerceEnv, ord *ordersdomain.Order, channelOrderID string) {

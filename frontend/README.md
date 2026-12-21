@@ -1,4 +1,4 @@
-# ai2workspace 前端
+# apelles 前端
 
 使用 Next.js、React、TypeScript strict、Tailwind CSS 和通过官方 CLI 引入的 shadcn/ui Radix 组件。业务首页为原创 IP 孵化中心，社区入口为 `/community`。原创 IP 首版设计见[知识库现行专题](../workspace/content/00-文档导航.md#学屿原创-ip-制作与共创-saas)。
 

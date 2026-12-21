@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	accountsapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/accounts"
-	accountsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/accounts"
+	accountsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/accounts"
+	accountsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/accounts"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"

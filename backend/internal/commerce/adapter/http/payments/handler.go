@@ -5,11 +5,11 @@ import (
 	"net/http"
 	"strings"
 
-	authhttp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/adapter/http/auth"
-	ordersapp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/application/orders"
-	paymentsapp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/application/payments"
-	ordersdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/orders"
-	paymentsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/payments"
+	authhttp "github.com/StephenQiu30/apelles/backend/internal/commerce/adapter/http/auth"
+	ordersapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/orders"
+	paymentsapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/payments"
+	ordersdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/orders"
+	paymentsdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/payments"
 	"github.com/gin-gonic/gin"
 )
 

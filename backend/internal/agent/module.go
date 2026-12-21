@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/http/assistant"
-	agentpg "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/postgres/agent"
-	usagepg "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/postgres/usage"
-	providerapi "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/provider"
-	usageapp "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/usage"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/identity"
+	"github.com/StephenQiu30/apelles/backend/internal/agent/adapter/http/assistant"
+	agentpg "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/postgres/agent"
+	usagepg "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/postgres/usage"
+	providerapi "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/provider"
+	usageapp "github.com/StephenQiu30/apelles/backend/internal/agent/application/usage"
+	"github.com/StephenQiu30/apelles/backend/internal/identity"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

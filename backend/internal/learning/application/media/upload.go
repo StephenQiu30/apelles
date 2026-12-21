@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	mediadomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/media"
+	mediadomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/media"
 )
 
 // Store defines media persistence operations.

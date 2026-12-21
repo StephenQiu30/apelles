@@ -11,11 +11,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/adapter/http/studio"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/adapter/postgres"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/adapter/remotion"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/application"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/adapter/http/studio"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/adapter/postgres"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/adapter/remotion"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/application"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
 )
 
 func (b *testAssetBucket) SaveArtifact(ctx context.Context, key string, r io.Reader, size int64) (string, error) {

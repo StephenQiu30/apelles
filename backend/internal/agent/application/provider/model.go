@@ -3,7 +3,7 @@ package provider
 import (
 	"context"
 
-	providerdomain "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/provider"
+	providerdomain "github.com/StephenQiu30/apelles/backend/internal/agent/domain/provider"
 )
 
 // ModelClient performs text generation and catalog validation.

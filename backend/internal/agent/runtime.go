@@ -5,11 +5,11 @@ import (
 	"net/http"
 	"sync"
 
-	memoryhttp "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/http/memory"
-	memorypg "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/postgres/memory"
-	memoryapp "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/memory"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/identity"
+	memoryhttp "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/http/memory"
+	memorypg "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/postgres/memory"
+	memoryapp "github.com/StephenQiu30/apelles/backend/internal/agent/application/memory"
+	"github.com/StephenQiu30/apelles/backend/internal/creation"
+	"github.com/StephenQiu30/apelles/backend/internal/identity"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

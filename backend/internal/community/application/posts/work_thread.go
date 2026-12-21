@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/posts"
+	"github.com/StephenQiu30/apelles/backend/internal/community/domain/posts"
 )
 
 // WorkPublished verifies the live release and rights in the production module.

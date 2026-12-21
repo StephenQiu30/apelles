@@ -3,8 +3,8 @@ package creation
 import (
 	"context"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/application"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/application"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
 )
 
 // ErrAttributionNotFound indicates that the version has no current public attribution.

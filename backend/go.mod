@@ -1,4 +1,4 @@
-module github.com/StephenQiu30/ai2workspace/backend
+module github.com/StephenQiu30/apelles/backend
 
 go 1.26.5
 

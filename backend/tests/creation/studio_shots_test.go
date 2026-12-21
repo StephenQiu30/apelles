@@ -7,9 +7,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/adapter/http/studio"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/application"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/adapter/http/studio"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/application"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
 )
 
 // A real PCM header and a short silent sample exercise media signature checks.

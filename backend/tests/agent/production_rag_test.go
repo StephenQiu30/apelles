@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/milvus"
-	pg "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/postgres/knowledge"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/knowledge"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/identity"
+	"github.com/StephenQiu30/apelles/backend/internal/agent/adapter/milvus"
+	pg "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/postgres/knowledge"
+	"github.com/StephenQiu30/apelles/backend/internal/agent/application/knowledge"
+	"github.com/StephenQiu30/apelles/backend/internal/creation"
+	"github.com/StephenQiu30/apelles/backend/internal/identity"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

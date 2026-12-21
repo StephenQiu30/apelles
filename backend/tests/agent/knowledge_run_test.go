@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/agentservice"
-	app "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/agent"
-	provider "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/provider"
+	"github.com/StephenQiu30/apelles/backend/internal/agent/adapter/agentservice"
+	app "github.com/StephenQiu30/apelles/backend/internal/agent/application/agent"
+	provider "github.com/StephenQiu30/apelles/backend/internal/agent/domain/provider"
 	"github.com/gin-gonic/gin"
 )
 

@@ -6,7 +6,7 @@ description: 定义授权资料问答、逐条引用、历史访问、费用及�
 | 项目 | 内容 |
 | --- | --- |
 | 文档 ID | `PRD-learnis-production-agent` |
-| 项目与状态 | 学屿（`ai2workspace`）· 首版草案，2026-11-30 更新 |
+| 项目与状态 | 学屿（`apelles`）· 首版草案，2026-11-30 更新 |
 | 关联文档 | [需求与变更](../requirement/013-制作Agent与任务编排需求记录.md) · [交互设计](../design/014-制作Agent与任务编排设计.md) · [实施计划](../plan/013-制作Agent与任务编排实施计划.md) |
 
 ## 1. 摘要

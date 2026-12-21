@@ -2,10 +2,10 @@
 package http
 
 import (
-	authhttp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/adapter/http/auth"
-	courseshttp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/adapter/http/courses"
-	mediahttp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/adapter/http/media"
-	progresshttp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/adapter/http/progress"
+	authhttp "github.com/StephenQiu30/apelles/backend/internal/learning/adapter/http/auth"
+	courseshttp "github.com/StephenQiu30/apelles/backend/internal/learning/adapter/http/courses"
+	mediahttp "github.com/StephenQiu30/apelles/backend/internal/learning/adapter/http/media"
+	progresshttp "github.com/StephenQiu30/apelles/backend/internal/learning/adapter/http/progress"
 	"github.com/gin-gonic/gin"
 )
 

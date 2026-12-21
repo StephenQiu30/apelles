@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	providerdomain "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/provider"
+	providerdomain "github.com/StephenQiu30/apelles/backend/internal/agent/domain/provider"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -324,7 +324,7 @@ func (c *Client) callChatCompletionsHTTP(
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+ep.APIKey)
 	if req.ProviderID == "openrouter" {
-		httpReq.Header.Set("X-Title", "ai2workspace")
+		httpReq.Header.Set("X-Title", "apelles")
 	}
 
 	resp, err := httpCli.Do(httpReq)

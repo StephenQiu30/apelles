@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/tasks"
+	"github.com/StephenQiu30/apelles/backend/internal/agent/application/tasks"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 

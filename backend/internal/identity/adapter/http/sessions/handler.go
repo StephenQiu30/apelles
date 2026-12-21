@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"time"
 
-	accountshttp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/adapter/http/accounts"
-	accountsapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/accounts"
-	sessionsapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/sessions"
-	accountsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/accounts"
+	accountshttp "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/accounts"
+	accountsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/accounts"
+	sessionsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/sessions"
+	accountsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/accounts"
 	"github.com/gin-gonic/gin"
 )
 

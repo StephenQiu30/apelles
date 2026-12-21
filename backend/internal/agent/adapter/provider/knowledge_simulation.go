@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	p "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/provider"
+	p "github.com/StephenQiu30/apelles/backend/internal/agent/domain/provider"
 )
 
 // The explicitly enabled local provider exercises the same tool wire contract.

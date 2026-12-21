@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	entitlementsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/entitlements"
+	entitlementsdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/entitlements"
 )
 
 // Store defines persistence operations for entitlements.

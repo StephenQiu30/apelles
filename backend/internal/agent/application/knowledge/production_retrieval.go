@@ -12,7 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation"
+	"github.com/StephenQiu30/apelles/backend/internal/creation"
 )
 
 type ProductionScope = creation.EvidenceScope

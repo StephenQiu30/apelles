@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strconv"
 
-	memapp "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/memory"
-	dom "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/memory"
+	memapp "github.com/StephenQiu30/apelles/backend/internal/agent/application/memory"
+	dom "github.com/StephenQiu30/apelles/backend/internal/agent/domain/memory"
 	"github.com/gin-gonic/gin"
 )
 

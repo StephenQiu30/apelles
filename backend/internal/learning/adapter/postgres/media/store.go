@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	mediaapp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/application/media"
-	mediadomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/media"
+	mediaapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/media"
+	mediadomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/media"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

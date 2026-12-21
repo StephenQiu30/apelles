@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	memoryhttp "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/http/memory"
-	memorypg "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/postgres/memory"
-	memoryapp "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/memory"
-	dom "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/memory"
+	memoryhttp "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/http/memory"
+	memorypg "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/postgres/memory"
+	memoryapp "github.com/StephenQiu30/apelles/backend/internal/agent/application/memory"
+	dom "github.com/StephenQiu30/apelles/backend/internal/agent/domain/memory"
 	"github.com/gin-gonic/gin"
 )
 

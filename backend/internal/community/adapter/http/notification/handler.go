@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strconv"
 
-	authhttp "github.com/StephenQiu30/ai2workspace/backend/internal/community/adapter/http/auth"
-	notificationapp "github.com/StephenQiu30/ai2workspace/backend/internal/community/application/notification"
-	notificationdomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/notification"
+	authhttp "github.com/StephenQiu30/apelles/backend/internal/community/adapter/http/auth"
+	notificationapp "github.com/StephenQiu30/apelles/backend/internal/community/application/notification"
+	notificationdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/notification"
 	"github.com/gin-gonic/gin"
 )
 

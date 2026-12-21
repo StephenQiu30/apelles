@@ -7,10 +7,10 @@ import (
 	"log/slog"
 	"time"
 
-	ordersapp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/application/orders"
-	paymentsapp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/application/payments"
-	ordersdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/orders"
-	paymentsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/payments"
+	ordersapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/orders"
+	paymentsapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/payments"
+	ordersdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/orders"
+	paymentsdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/payments"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

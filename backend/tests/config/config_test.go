@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/infra/config"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/config"
 )
 
 func clearConfigEnv(t *testing.T) {
@@ -99,7 +99,7 @@ func TestLoadOverrides(t *testing.T) {
 	t.Setenv("PAYMENT_WEBHOOK_SECRET", "custom-secret")
 	t.Setenv("COOKIE_SECURE", "true")
 	t.Setenv("DEV_EXPOSE_TOKENS", "true")
-	t.Setenv("BOOTSTRAP_ADMIN_EMAIL", "admin@ai2workspace.local")
+	t.Setenv("BOOTSTRAP_ADMIN_EMAIL", "admin@apelles.local")
 	t.Setenv("BOOTSTRAP_ADMIN_PASSWORD", "SuperSecure123")
 	t.Setenv("SMTP_HOST", "smtp.example.com")
 	t.Setenv("SMTP_PORT", "2525")
@@ -119,7 +119,7 @@ func TestLoadOverrides(t *testing.T) {
 		cfg.PaymentWebhookSecret != "custom-secret" ||
 		!cfg.CookieSecure ||
 		!cfg.DevExposeTokens ||
-		cfg.BootstrapAdminEmail != "admin@ai2workspace.local" ||
+		cfg.BootstrapAdminEmail != "admin@apelles.local" ||
 		cfg.BootstrapAdminPassword != "SuperSecure123" ||
 		cfg.SMTPHost != "smtp.example.com" ||
 		cfg.SMTPPort != "2525" ||

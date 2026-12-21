@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	app "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/knowledge"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation"
+	app "github.com/StephenQiu30/apelles/backend/internal/agent/application/knowledge"
+	"github.com/StephenQiu30/apelles/backend/internal/creation"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

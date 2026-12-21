@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	sessionsapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/sessions"
-	sessionsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/sessions"
+	sessionsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/sessions"
+	sessionsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/sessions"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

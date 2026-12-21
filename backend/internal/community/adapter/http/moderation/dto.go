@@ -1,7 +1,7 @@
 package moderation
 
 import (
-	moderationdomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/moderation"
+	moderationdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/moderation"
 )
 
 // CreateReportRequest defines the payload to flag violation content.

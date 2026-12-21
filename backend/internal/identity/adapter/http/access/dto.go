@@ -3,7 +3,7 @@ package access
 import (
 	"time"
 
-	accessdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/access"
+	accessdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/access"
 )
 
 // InviteInstructorRequest defines parameters for inviting an instructor.

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	progresshttp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/adapter/http/progress"
+	progresshttp "github.com/StephenQiu30/apelles/backend/internal/learning/adapter/http/progress"
 )
 
 func TestProgressAuthzIsolationAndStrictOptimisticLock(t *testing.T) {

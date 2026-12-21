@@ -3,8 +3,8 @@ package creation
 import (
 	"os"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/adapter/cos"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/application"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/adapter/cos"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/application"
 )
 
 // AssetStorage supplies private, version-specific object reads for studio assets.

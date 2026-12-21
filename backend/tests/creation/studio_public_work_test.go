@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/adapter/http/studio"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/adapter/http/studio"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
 )
 
 func TestPublicProjection(t *testing.T) {

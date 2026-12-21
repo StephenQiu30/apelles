@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	coursesdomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/courses"
+	coursesdomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/courses"
 )
 
 // EntitlementClient queries commerce for paid course entitlements.

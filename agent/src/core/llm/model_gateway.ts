@@ -240,7 +240,7 @@ export function createModelGateway(
 ): ModelGateway {
   const provider = config.baseUrl
     ? createOpenAICompatible({
-        name: 'ai2workspace',
+        name: 'apelles',
         baseURL: config.baseUrl,
         apiKey: config.apiKey,
       })

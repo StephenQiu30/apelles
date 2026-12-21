@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	accesshttp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/adapter/http/access"
-	sessionshttp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/adapter/http/sessions"
-	accountsapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/accounts"
-	sessionsapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/sessions"
-	accountsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/accounts"
+	accesshttp "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/access"
+	sessionshttp "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/sessions"
+	accountsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/accounts"
+	sessionsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/sessions"
+	accountsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/accounts"
 )
 
 func createAdminAndLogin(t *testing.T, accStore accountsapp.Store, sessStore sessionsapp.Store) (*accountsdomain.Account, *http.Cookie) {

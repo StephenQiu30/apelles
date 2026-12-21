@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"strings"
 
-	authhttp "github.com/StephenQiu30/ai2workspace/backend/internal/community/adapter/http/auth"
-	interactionapp "github.com/StephenQiu30/ai2workspace/backend/internal/community/application/interaction"
-	postsapp "github.com/StephenQiu30/ai2workspace/backend/internal/community/application/posts"
-	interactiondomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/interaction"
-	postsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/posts"
+	authhttp "github.com/StephenQiu30/apelles/backend/internal/community/adapter/http/auth"
+	interactionapp "github.com/StephenQiu30/apelles/backend/internal/community/application/interaction"
+	postsapp "github.com/StephenQiu30/apelles/backend/internal/community/application/posts"
+	interactiondomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/interaction"
+	postsdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/posts"
 	"github.com/gin-gonic/gin"
 )
 

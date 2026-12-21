@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	providerapi "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/provider"
-	providerdomain "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/provider"
+	providerapi "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/provider"
+	providerdomain "github.com/StephenQiu30/apelles/backend/internal/agent/domain/provider"
 )
 
 func TestProvider_FourProvidersRealHTTPChatCompletions(t *testing.T) {

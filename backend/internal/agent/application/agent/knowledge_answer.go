@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	k "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/knowledge"
-	model "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/provider"
-	ud "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/usage"
+	k "github.com/StephenQiu30/apelles/backend/internal/agent/application/knowledge"
+	model "github.com/StephenQiu30/apelles/backend/internal/agent/domain/provider"
+	ud "github.com/StephenQiu30/apelles/backend/internal/agent/domain/usage"
 )
 
 const (

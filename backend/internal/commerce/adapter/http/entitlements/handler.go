@@ -3,9 +3,9 @@ package entitlements
 import (
 	"net/http"
 
-	authhttp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/adapter/http/auth"
-	entitlementsapp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/application/entitlements"
-	entitlementsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/entitlements"
+	authhttp "github.com/StephenQiu30/apelles/backend/internal/commerce/adapter/http/auth"
+	entitlementsapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/entitlements"
+	entitlementsdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/entitlements"
 	"github.com/gin-gonic/gin"
 )
 

@@ -1,17 +1,17 @@
-name: ai2workspace
+name: apelles
 
 services:
   postgres:
     image: postgres:18.1-alpine
     environment:
-      POSTGRES_USER: ai2workspace
-      POSTGRES_PASSWORD: ai2workspace-local
-      POSTGRES_DB: ai2workspace
+      POSTGRES_USER: apelles
+      POSTGRES_PASSWORD: apelles-local
+      POSTGRES_DB: apelles
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./backend/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
     healthcheck:
-      test: [CMD, pg_isready, -h, 127.0.0.1, -U, ai2workspace, -d, ai2workspace]
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, apelles, -d, apelles]
       interval: 2s
       timeout: 3s
       retries: 15
@@ -43,12 +43,12 @@ services:
       dockerfile: backend/Dockerfile
     environment:
       HTTP_ADDR: :3123
-      DATABASE_URL: postgres://ai2workspace:ai2workspace-local@postgres:5432/ai2workspace?sslmode=disable
+      DATABASE_URL: postgres://apelles:apelles-local@postgres:5432/apelles?sslmode=disable
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
       DEV_EXPOSE_TOKENS: ${DEV_EXPOSE_TOKENS:-true}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
-      PLAYBACK_SIGNING_SECRET: ${PLAYBACK_SIGNING_SECRET:-ai2workspace-local-playback}
+      PLAYBACK_SIGNING_SECRET: ${PLAYBACK_SIGNING_SECRET:-apelles-local-playback}
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
       COS_BUCKET_URL: ${COS_BUCKET_URL:-}
       COS_SECRET_ID: ${COS_SECRET_ID:-}

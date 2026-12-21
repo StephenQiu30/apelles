@@ -1,13 +1,13 @@
-# ai2workspace Agent
+# apelles Agent
 
 内部 TypeScript 服务基于 NestJS 官方 CLI 脚手架，HTTP 使用官方 Fastify 适配器，由 Pi 执行工具循环，Vercel AI SDK 每轮调用一次模型。Kafka 是唯一消息队列，Agent 和本地 KRaft broker 使用仓库根目录的 Compose 网络。已有 Go 制作问答继续负责业务授权、检索、引用和费用。
 
 ## 使用现有 Docker 环境
 
-在仓库根目录运行 `docker compose ls -a`，使用与现有后端相同的项目名。当前开发环境使用 `ai2workspace-main`。已有 Agent 环境文件可直接复用，首次配置可复制示例。
+在仓库根目录运行 `docker compose ls -a`，使用与现有后端相同的项目名。当前开发环境使用 `apelles-main`。已有 Agent 环境文件可直接复用，首次配置可复制示例。
 
 ```sh
-export COMPOSE_PROJECT_NAME=ai2workspace-main
+export COMPOSE_PROJECT_NAME=apelles-main
 test -f agent/.env || cp agent/.env.example agent/.env
 docker compose --env-file agent/.env up --build -d --wait agent
 curl -fsS http://127.0.0.1:3124/health
@@ -46,7 +46,7 @@ Compose 复用项目网络，启动 Agent 与单节点 Kafka，Kafka 数据保�
 | `src/tasks/` | `TasksModule`：Kafka 步骤消费（含毒丸保护）、租约冲突退避与 Go 任务回执。 |
 | `tests/`、`tests/integration/`、`tests/evals/` | 协议/能力/记忆/多智能体单元测试、真实 Kafka 集成测试与 023 四轮对照自动化评测。 |
 
-`consumeSteps` 从指定消费组的已提交位置恢复，对新组从最早消息开始。消息 key 使用根运行 ID，消息体包含 `version`、`eventId`、`runId`、`stepId`。处理函数应在 Go 持久记录结果后返回。校验失败、业务处理失败或取消时，该条消息可重投。默认主题为 `ai2workspace.agent.steps`，可从订阅配置覆盖。当前启动入口运行 HTTP 和 Kafka 探针，设置 `AGENT_TASKS_ENABLED=true` 后启用正式订阅及 Go 步骤回执。[通用智能体服务设计](../workspace/content/design/022-通用智能体服务目录与编排设计.md)
+`consumeSteps` 从指定消费组的已提交位置恢复，对新组从最早消息开始。消息 key 使用根运行 ID，消息体包含 `version`、`eventId`、`runId`、`stepId`。处理函数应在 Go 持久记录结果后返回。校验失败、业务处理失败或取消时，该条消息可重投。默认主题为 `apelles.agent.steps`，可从订阅配置覆盖。当前启动入口运行 HTTP 和 Kafka 探针，设置 `AGENT_TASKS_ENABLED=true` 后启用正式订阅及 Go 步骤回执。[通用智能体服务设计](../workspace/content/design/022-通用智能体服务目录与编排设计.md)
 
 工程使用 `nest new --package-manager pnpm --language ts --strict` 生成的配置。新增模块或控制器使用本地 CLI，例如在仓库根目录运行 `pnpm -C agent exec nest generate module <名称>`。开发热重载使用 `pnpm -C agent dev`，生产构建使用 `pnpm -C agent build`。测试集中在 `tests/`。[Nest CLI](https://docs.nestjs.com/cli/usages) · [Nest Fastify 适配器](https://docs.nestjs.com/techniques/performance)
 
@@ -58,11 +58,11 @@ Compose 复用项目网络，启动 Agent 与单节点 Kafka，Kafka 数据保�
 
 ```sh
 sed -n '/^CREATE TABLE IF NOT EXISTS agent_tasks (/,$p' backend/schema.sql | sed '/^COMMIT;/d' | \
-  docker compose exec -T postgres psql -X -1 -v ON_ERROR_STOP=1 -U ai2workspace -d ai2workspace
+  docker compose exec -T postgres psql -X -1 -v ON_ERROR_STOP=1 -U apelles -d apelles
 docker compose up -d --wait kafka
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh \
   --bootstrap-server kafka:9092 --create --if-not-exists \
-  --topic ai2workspace.agent.steps --partitions 1 --replication-factor 1
+  --topic apelles.agent.steps --partitions 1 --replication-factor 1
 docker compose --env-file agent/.env up --build -d --wait backend agent
 ```
 

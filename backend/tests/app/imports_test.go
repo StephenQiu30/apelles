@@ -7,7 +7,7 @@ import (
 )
 
 func TestImportBoundaries(t *testing.T) {
-	const module = "github.com/StephenQiu30/ai2workspace/backend"
+	const module = "github.com/StephenQiu30/apelles/backend"
 	const internal = module + "/internal/"
 	cmd := exec.CommandContext(t.Context(), "go", "list", "-f", "{{.ImportPath}} {{join .Imports \" \"}}", "./cmd/...", "./internal/...")
 	cmd.Dir = "../.."

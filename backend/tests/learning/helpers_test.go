@@ -9,12 +9,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/identity"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/learning"
-	authhttp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/adapter/http/auth"
-	coursesapp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/application/courses"
-	mediaapp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/application/media"
-	progressapp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/application/progress"
+	"github.com/StephenQiu30/apelles/backend/internal/identity"
+	"github.com/StephenQiu30/apelles/backend/internal/learning"
+	authhttp "github.com/StephenQiu30/apelles/backend/internal/learning/adapter/http/auth"
+	coursesapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/courses"
+	mediaapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/media"
+	progressapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/progress"
 	"github.com/gin-gonic/gin"
 )
 

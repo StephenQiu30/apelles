@@ -3,7 +3,7 @@ package posts
 import (
 	"time"
 
-	postsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/posts"
+	postsdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/posts"
 )
 
 // CreatePostRequest defines the payload to create a community discussion post.

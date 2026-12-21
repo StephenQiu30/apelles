@@ -3,7 +3,7 @@ package agent_test
 import (
 	"testing"
 
-	providerapi "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/provider"
+	providerapi "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/provider"
 )
 
 func TestLoadDefaults(t *testing.T) {

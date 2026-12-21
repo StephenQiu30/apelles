@@ -16,10 +16,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/knowledge"
+	"github.com/StephenQiu30/apelles/backend/internal/agent/application/knowledge"
 )
 
-const collection = "ai2workspace_production_evidence_v1"
+const collection = "apelles_production_evidence_v1"
 
 type Client struct {
 	endpoint, token string

@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	entitlementsapp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/application/entitlements"
-	ordersapp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/application/orders"
-	entitlementsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/entitlements"
-	ordersdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/orders"
-	refundsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/refunds"
+	entitlementsapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/entitlements"
+	ordersapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/orders"
+	entitlementsdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/entitlements"
+	ordersdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/orders"
+	refundsdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/refunds"
 )
 
 // ComputeChannelConfirmSignature calculates the canonical HMAC-SHA256 hex digest for refund channel confirmation.

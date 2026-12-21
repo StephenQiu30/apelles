@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	ordersapp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/application/orders"
-	ordersdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/orders"
-	paymentsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/payments"
+	ordersapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/orders"
+	ordersdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/orders"
+	paymentsdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/payments"
 )
 
 // EntitlementGranter activates a purchase grant tied to an order.

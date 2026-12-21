@@ -5,7 +5,7 @@ import {kafkaClientId} from '../core/messaging/kafka.probe.ts';
 import {stepDispatch} from './step.schema.ts';
 import type {StepDispatch} from './step.schema.ts';
 
-export const agentStepsTopic = 'ai2workspace.agent.steps';
+export const agentStepsTopic = 'apelles.agent.steps';
 
 const logger = new Logger('StepConsumer');
 

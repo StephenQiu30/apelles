@@ -43,7 +43,7 @@ export function isSafeRelativeSkillPath(relativePath: string): boolean {
 
 /**
  * Parses a SKILL.md document with simple YAML frontmatter.
- * Only skills declaring `metadata.runtime: ai2workspace-agent` are eligible for runtime sync.
+ * Only skills declaring `metadata.runtime: apelles-agent` are eligible for runtime sync.
  */
 export function parseSkillMarkdown(raw: string): ParsedSkillDocument {
   const normalized = raw.replace(/\r\n/g, '\n');
@@ -135,7 +135,7 @@ function parseInlineList(value: string): string[] {
 }
 
 /**
- * Loads only audited, explicitly opted-in runtime skills (`metadata.runtime: ai2workspace-agent`)
+ * Loads only audited, explicitly opted-in runtime skills (`metadata.runtime: apelles-agent`)
  * from a skills root directory (e.g. `.agents/skills/`). Developer skills without the tag or
  * outside `enabledSkillIds` are strictly ignored.
  */

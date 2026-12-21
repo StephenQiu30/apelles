@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	accountsapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/accounts"
+	accountsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/accounts"
 )
 
 // SMTPConfig configures an SMTPMailer.
@@ -33,7 +33,7 @@ func NewSMTPMailer(cfg SMTPConfig) *SMTPMailer {
 		cfg.Port = "587"
 	}
 	if cfg.From == "" {
-		cfg.From = "no-reply@ai2workspace.local"
+		cfg.From = "no-reply@apelles.local"
 	}
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 5 * time.Second

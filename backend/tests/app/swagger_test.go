@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	_ "github.com/StephenQiu30/ai2workspace/backend/api"
+	_ "github.com/StephenQiu30/apelles/backend/api"
 	"github.com/gin-gonic/gin"
 	"github.com/swaggo/swag"
 )

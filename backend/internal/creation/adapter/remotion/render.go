@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/application"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/application"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
 )
 
 type Renderer struct{ Directory, Browser string }
@@ -29,7 +29,7 @@ func (r Renderer) Render(ctx context.Context, inputs []domain.RenderInput, stora
 	if err != nil {
 		return "", 0, err
 	}
-	dir, err := os.MkdirTemp("", "ai2workspace-render-")
+	dir, err := os.MkdirTemp("", "apelles-render-")
 	if err != nil {
 		return "", 0, err
 	}

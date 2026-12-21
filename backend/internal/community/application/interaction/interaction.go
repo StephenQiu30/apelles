@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	interactiondomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/interaction"
+	interactiondomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/interaction"
 )
 
 // Store defines persistence operations for reactions and favorites.

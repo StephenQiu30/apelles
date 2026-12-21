@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	moderationdomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/moderation"
+	moderationdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/moderation"
 )
 
 // Store defines persistence operations for moderation reports.

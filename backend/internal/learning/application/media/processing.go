@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	mediadomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/media"
+	mediadomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/media"
 )
 
 // SignPlaybackToken creates an HMAC-SHA256 signed token containing claims and expiry.

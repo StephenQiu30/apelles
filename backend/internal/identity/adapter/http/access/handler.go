@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	accountshttp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/adapter/http/accounts"
-	accessapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/access"
-	accountsapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/accounts"
-	sessionsapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/sessions"
-	accessdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/access"
-	accountsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/accounts"
+	accountshttp "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/accounts"
+	accessapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/access"
+	accountsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/accounts"
+	sessionsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/sessions"
+	accessdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/access"
+	accountsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/accounts"
 	"github.com/gin-gonic/gin"
 )
 
@@ -317,7 +317,7 @@ func (h *Handler) InviteInstructor(c *gin.Context) {
 	})
 
 	if h.mailer != nil {
-		body := fmt.Sprintf("You have been invited as an instructor on ai2workspace. Use this invitation token after signing in with your verified email: %s", token)
+		body := fmt.Sprintf("You have been invited as an instructor on apelles. Use this invitation token after signing in with your verified email: %s", token)
 		if err := h.mailer.Send(c.Request.Context(), accountsapp.MailMessage{
 			To:      inv.Email,
 			Subject: "Instructor invitation",

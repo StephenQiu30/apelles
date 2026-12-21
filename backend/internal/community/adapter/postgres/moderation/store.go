@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	moderationapp "github.com/StephenQiu30/ai2workspace/backend/internal/community/application/moderation"
-	moderationdomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/moderation"
+	moderationapp "github.com/StephenQiu30/apelles/backend/internal/community/application/moderation"
+	moderationdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/moderation"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

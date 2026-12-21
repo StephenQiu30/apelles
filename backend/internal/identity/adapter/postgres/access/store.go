@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	accessapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/access"
-	accessdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/access"
+	accessapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/access"
+	accessdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/access"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

@@ -1,5 +1,5 @@
 {
-  "name": "ai2workspace-render",
+  "name": "apelles-render",
   "private": true,
   "type": "module",
   "dependencies": {

@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	accountsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/accounts"
-	sessionsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/sessions"
+	accountsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/accounts"
+	sessionsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/sessions"
 )
 
 const (

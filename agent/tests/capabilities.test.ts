@@ -137,7 +137,7 @@ test('routeIntent handles L0 fast-paths, L1 classifier with fallback, and L2 esc
 });
 
 test('runtime skill loader filters dev skills and skill tools enforce version pinning & path safety', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'ai2workspace-skills-'));
+  const root = await mkdtemp(join(tmpdir(), 'apelles-skills-'));
   try {
     // 1. Audited runtime skill with reference attachment
     await mkdir(join(root, 'citation-audit', 'refs'), {recursive: true});
@@ -149,7 +149,7 @@ test('runtime skill loader filters dev skills and skill tools enforce version pi
         'description: 核对陈述与原文引文的一致性',
         'tags: [引用, 复核]',
         'metadata:',
-        '  runtime: ai2workspace-agent',
+        '  runtime: apelles-agent',
         '---',
         '步骤 1：逐句核对引文。',
       ].join('\n'),
@@ -170,7 +170,7 @@ test('runtime skill loader filters dev skills and skill tools enforce version pi
     await mkdir(join(root, 'unapproved-skill'), {recursive: true});
     await writeFile(
       join(root, 'unapproved-skill', 'SKILL.md'),
-      '---\nname: Unapproved\ndescription: Pending review\nmetadata:\n  runtime: ai2workspace-agent\n---\nBody.',
+      '---\nname: Unapproved\ndescription: Pending review\nmetadata:\n  runtime: apelles-agent\n---\nBody.',
     );
 
     const loaded = await loadRuntimeSkillsFromDirectory(

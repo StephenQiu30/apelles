@@ -1,6 +1,6 @@
 package studio
 
-import "github.com/StephenQiu30/ai2workspace/backend/internal/creation/domain"
+import "github.com/StephenQiu30/apelles/backend/internal/creation/domain"
 
 // AccessResponse identifies the caller's active workspace role.
 type AccessResponse struct {

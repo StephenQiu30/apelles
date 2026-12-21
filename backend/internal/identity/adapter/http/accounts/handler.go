@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
-	accountsapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/accounts"
-	accountsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/accounts"
+	accountsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/accounts"
+	accountsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/accounts"
 	"github.com/gin-gonic/gin"
 )
 
@@ -137,7 +137,7 @@ func (h *Handler) Register(c *gin.Context) {
 		return
 	}
 
-	mailBody := fmt.Sprintf("Welcome to ai2workspace. Use this verification token to verify your email: %s", token)
+	mailBody := fmt.Sprintf("Welcome to apelles. Use this verification token to verify your email: %s", token)
 	if err := h.dispatchMail(c.Request.Context(), acc.Email, "Verify your email", accountsdomain.PurposeEmailVerification, token, mailBody); err != nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{
 			Error:   "mail_delivery_failed",
@@ -360,7 +360,7 @@ func (h *Handler) ResendEmailVerification(c *gin.Context) {
 		return
 	}
 
-	mailBody := fmt.Sprintf("Use this verification token to verify your ai2workspace email: %s", rawToken)
+	mailBody := fmt.Sprintf("Use this verification token to verify your apelles email: %s", rawToken)
 	if err := h.dispatchMail(c.Request.Context(), acc.Email, "Verify your email", accountsdomain.PurposeEmailVerification, rawToken, mailBody); err != nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{
 			Error:   "mail_delivery_failed",
@@ -418,7 +418,7 @@ func (h *Handler) RequestPasswordReset(c *gin.Context) {
 
 	if token != "" {
 		normEmail := accountsdomain.NormalizeEmail(req.Email)
-		mailBody := fmt.Sprintf("Use this token to reset your ai2workspace password: %s", token)
+		mailBody := fmt.Sprintf("Use this token to reset your apelles password: %s", token)
 		if err := h.dispatchMail(c.Request.Context(), normEmail, "Reset your password", accountsdomain.PurposePasswordReset, token, mailBody); err != nil {
 			c.JSON(http.StatusServiceUnavailable, ErrorResponse{
 				Error:   "mail_delivery_failed",

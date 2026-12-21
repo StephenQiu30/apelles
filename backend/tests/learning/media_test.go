@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	mediahttp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/adapter/http/media"
-	mediaapp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/application/media"
-	coursesdomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/courses"
-	mediadomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/media"
+	mediahttp "github.com/StephenQiu30/apelles/backend/internal/learning/adapter/http/media"
+	mediaapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/media"
+	coursesdomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/courses"
+	mediadomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/media"
 )
 
 func seedCourseWithTwoLessons(t *testing.T, env *testEnv) (*coursesdomain.Course, *coursesdomain.Lesson, *coursesdomain.Lesson) {

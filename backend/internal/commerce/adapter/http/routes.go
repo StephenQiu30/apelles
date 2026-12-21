@@ -2,10 +2,10 @@
 package http
 
 import (
-	entitlementshttp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/adapter/http/entitlements"
-	ordershttp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/adapter/http/orders"
-	paymentshttp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/adapter/http/payments"
-	refundshttp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/adapter/http/refunds"
+	entitlementshttp "github.com/StephenQiu30/apelles/backend/internal/commerce/adapter/http/entitlements"
+	ordershttp "github.com/StephenQiu30/apelles/backend/internal/commerce/adapter/http/orders"
+	paymentshttp "github.com/StephenQiu30/apelles/backend/internal/commerce/adapter/http/payments"
+	refundshttp "github.com/StephenQiu30/apelles/backend/internal/commerce/adapter/http/refunds"
 	"github.com/gin-gonic/gin"
 )
 

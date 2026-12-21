@@ -1,4 +1,4 @@
--- Canonical PostgreSQL schema for a new ai2workspace database.
+-- Canonical PostgreSQL schema for a new apelles database.
 BEGIN;
 
 -- identity
@@ -962,7 +962,7 @@ CREATE TABLE IF NOT EXISTS agent_skill_versions (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     skill_id text NOT NULL REFERENCES agent_skills(id) ON DELETE CASCADE,
     content_hash text NOT NULL CHECK (length(btrim(content_hash)) = 64),
-    runtime_tag text NOT NULL CHECK (runtime_tag = 'ai2workspace-agent'),
+    runtime_tag text NOT NULL CHECK (runtime_tag = 'apelles-agent'),
     body text NOT NULL CHECK (length(body) <= 65536),
     tags text[] NOT NULL DEFAULT ARRAY[]::text[],
     recommended_tools text[] NOT NULL DEFAULT ARRAY[]::text[],

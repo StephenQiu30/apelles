@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/application"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/application"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
 	cossdk "github.com/tencentyun/cos-go-sdk-v5"
 )
 

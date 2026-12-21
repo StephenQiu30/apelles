@@ -2,9 +2,9 @@
 package http
 
 import (
-	accesshttp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/adapter/http/access"
-	accountshttp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/adapter/http/accounts"
-	sessionshttp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/adapter/http/sessions"
+	accesshttp "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/access"
+	accountshttp "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/accounts"
+	sessionshttp "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/sessions"
 	"github.com/gin-gonic/gin"
 )
 

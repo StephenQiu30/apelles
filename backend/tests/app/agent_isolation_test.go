@@ -8,9 +8,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/agent"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/app"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/identity"
+	"github.com/StephenQiu30/apelles/backend/internal/agent"
+	"github.com/StephenQiu30/apelles/backend/internal/app"
+	"github.com/StephenQiu30/apelles/backend/internal/identity"
 )
 
 func TestAgentDisabledConfigSkipsTasksAndKafka(t *testing.T) {

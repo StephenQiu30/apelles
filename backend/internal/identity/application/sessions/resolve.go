@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	accountsapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/accounts"
-	accountsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/accounts"
-	sessionsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/sessions"
+	accountsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/accounts"
+	accountsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/accounts"
+	sessionsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/sessions"
 )
 
 // Resolve loads the current account for an opaque session token.

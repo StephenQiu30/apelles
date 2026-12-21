@@ -4,11 +4,11 @@ import (
 	"context"
 	"time"
 
-	coursesapp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/application/courses"
-	mediaapp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/application/media"
-	progressapp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/application/progress"
-	coursesdomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/courses"
-	mediadomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/media"
+	coursesapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/courses"
+	mediaapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/media"
+	progressapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/progress"
+	coursesdomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/courses"
+	mediadomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/media"
 )
 
 // SummarizeProgress reads lesson and media state to calculate course progress.

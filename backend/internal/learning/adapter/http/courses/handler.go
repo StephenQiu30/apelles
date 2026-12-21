@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	authhttp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/adapter/http/auth"
-	coursesapp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/application/courses"
-	coursesdomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/courses"
+	authhttp "github.com/StephenQiu30/apelles/backend/internal/learning/adapter/http/auth"
+	coursesapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/courses"
+	coursesdomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/courses"
 	"github.com/gin-gonic/gin"
 )
 

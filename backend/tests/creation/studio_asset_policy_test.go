@@ -12,12 +12,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/app"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/domain"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/identity"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/sessions"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/infra/postgres"
+	"github.com/StephenQiu30/apelles/backend/internal/app"
+	"github.com/StephenQiu30/apelles/backend/internal/creation"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/identity"
+	"github.com/StephenQiu30/apelles/backend/internal/identity/application/sessions"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/postgres"
 )
 
 func TestAssetWithdrawal(t *testing.T) {

@@ -3,7 +3,7 @@ package media
 import (
 	"time"
 
-	mediadomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/media"
+	mediadomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/media"
 )
 
 // CreateUploadRequest defines the payload to initiate a direct media upload session.

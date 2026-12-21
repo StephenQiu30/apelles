@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
 )
 
 // ByteRange is a normalized inclusive interval within a pinned artifact.

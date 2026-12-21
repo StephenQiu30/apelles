@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/identity"
-	accountshttp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/adapter/http/accounts"
-	sessionshttp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/adapter/http/sessions"
-	accessapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/access"
-	accountsapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/accounts"
-	sessionsapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/sessions"
-	accountsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/accounts"
+	"github.com/StephenQiu30/apelles/backend/internal/identity"
+	accountshttp "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/accounts"
+	sessionshttp "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/sessions"
+	accessapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/access"
+	accountsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/accounts"
+	sessionsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/sessions"
+	accountsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/accounts"
 	"github.com/gin-gonic/gin"
 )
 
@@ -476,11 +476,11 @@ func TestRateLimitingOnAuthAndMailEndpoints(t *testing.T) {
 func TestBootstrapAdminIdempotentAndLogin(t *testing.T) {
 	accStore, _, _, handler := setupTestApp()
 
-	first, err := accStore.EnsureBootstrapAdmin(t.Context(), "Admin@AI2Workspace.local", "AdminSecret123")
+	first, err := accStore.EnsureBootstrapAdmin(t.Context(), "Admin@apelles.local", "AdminSecret123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := accStore.EnsureBootstrapAdmin(t.Context(), "admin@ai2workspace.local", "AdminSecret123")
+	second, err := accStore.EnsureBootstrapAdmin(t.Context(), "admin@apelles.local", "AdminSecret123")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -490,7 +490,7 @@ func TestBootstrapAdminIdempotentAndLogin(t *testing.T) {
 
 	// Bootstrap admin can log in
 	loginBody, _ := json.Marshal(map[string]string{
-		"email":    "admin@ai2workspace.local",
+		"email":    "admin@apelles.local",
 		"password": "AdminSecret123",
 	})
 	loginReq := httptest.NewRequest(http.MethodPost, "/api/identity/sessions", bytes.NewReader(loginBody))

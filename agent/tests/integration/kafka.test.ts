@@ -15,10 +15,10 @@ test(
     });
     const {brokers} = config;
     assert.ok(brokers, 'Set KAFKA_TEST_BROKERS to a disposable Kafka broker');
-    const topic = 'ai2workspace.test.steps.' + randomUUID();
+    const topic = 'apelles.test.steps.' + randomUUID();
     const subscription = {topic, groupId: topic, brokers};
     const options = {
-      clientId: 'ai2workspace-agent-test',
+      clientId: 'apelles-agent-test',
       bootstrapBrokers: brokers,
     };
     const admin = new Admin(options);

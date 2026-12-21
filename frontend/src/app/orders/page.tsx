@@ -48,7 +48,7 @@ import {commerceListOrders} from '@/services/generated/api/commerce';
 
 export const metadata: Metadata = {
   title: '我的订单',
-  description: '查看您在 ai2workspace 的课程购买订单、支付状态与退款售后进度。',
+  description: '查看您在 apelles 的课程购买订单、支付状态与退款售后进度。',
 };
 
 export const dynamic = 'force-dynamic';
@@ -64,7 +64,7 @@ export default async function OrdersPage() {
             我的订单
           </Heading>
           <Text as="p" className="text-sm leading-6 text-muted-foreground">
-            查看您在 ai2workspace
+            查看您在 apelles
             购买的所有课程订单、权益生效状态与退款售后进度。
           </Text>
         </Layout>
@@ -119,7 +119,7 @@ export default async function OrdersPage() {
             我的订单
           </Heading>
           <Text as="p" className="text-sm leading-6 text-muted-foreground">
-            查看您在 ai2workspace 购买的所有课程订单、支付核验与 7×24
+            查看您在 apelles 购买的所有课程订单、支付核验与 7×24
             小时退款进度。
           </Text>
         </Layout>

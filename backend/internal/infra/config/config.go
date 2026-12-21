@@ -46,7 +46,7 @@ func Load() (Config, error) {
 		SMTPPort:               value("SMTP_PORT", "587"),
 		SMTPUser:               strings.TrimSpace(os.Getenv("SMTP_USER")),
 		SMTPPassword:           os.Getenv("SMTP_PASSWORD"),
-		SMTPFrom:               value("SMTP_FROM", "no-reply@ai2workspace.local"),
+		SMTPFrom:               value("SMTP_FROM", "no-reply@apelles.local"),
 	}
 	_, port, err := net.SplitHostPort(cfg.HTTPAddr)
 	if err != nil {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	coursesdomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/courses"
+	coursesdomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/courses"
 )
 
 // CheckUserCourseAccess evaluates whether a user has current content access to a course.

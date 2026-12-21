@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/application"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/application"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
 	"github.com/gin-gonic/gin"
 )
 

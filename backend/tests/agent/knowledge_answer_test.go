@@ -14,14 +14,14 @@ import (
 	"testing"
 	"time"
 
-	pg "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/postgres/agent"
-	ug "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/postgres/usage"
-	provider "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/provider"
-	app "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/agent"
-	k "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/knowledge"
-	usage "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/usage"
-	md "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/provider"
-	ud "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/usage"
+	pg "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/postgres/agent"
+	ug "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/postgres/usage"
+	provider "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/provider"
+	app "github.com/StephenQiu30/apelles/backend/internal/agent/application/agent"
+	k "github.com/StephenQiu30/apelles/backend/internal/agent/application/knowledge"
+	usage "github.com/StephenQiu30/apelles/backend/internal/agent/application/usage"
+	md "github.com/StephenQiu30/apelles/backend/internal/agent/domain/provider"
+	ud "github.com/StephenQiu30/apelles/backend/internal/agent/domain/usage"
 )
 
 type localQuestionModel struct {

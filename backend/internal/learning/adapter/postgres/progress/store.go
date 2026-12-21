@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	progressapp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/application/progress"
-	progressdomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/progress"
+	progressapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/progress"
+	progressdomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/progress"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"

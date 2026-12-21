@@ -6,8 +6,8 @@ import (
 	"errors"
 	"time"
 
-	coursesapp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/application/courses"
-	coursesdomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/courses"
+	coursesapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/courses"
+	coursesdomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/courses"
 )
 
 // Catalog supplies course facts and access decisions to other modules.

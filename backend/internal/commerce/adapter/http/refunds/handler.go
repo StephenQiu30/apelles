@@ -7,11 +7,11 @@ import (
 	"strconv"
 	"strings"
 
-	authhttp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/adapter/http/auth"
-	ordersapp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/application/orders"
-	refundsapp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/application/refunds"
-	ordersdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/orders"
-	refundsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/refunds"
+	authhttp "github.com/StephenQiu30/apelles/backend/internal/commerce/adapter/http/auth"
+	ordersapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/orders"
+	refundsapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/refunds"
+	ordersdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/orders"
+	refundsdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/refunds"
 	"github.com/gin-gonic/gin"
 )
 

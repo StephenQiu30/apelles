@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	app "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/agent"
+	app "github.com/StephenQiu30/apelles/backend/internal/agent/application/agent"
 	"github.com/gin-gonic/gin"
 )
 

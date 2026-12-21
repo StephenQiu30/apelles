@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	usagedomain "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/usage"
+	usagedomain "github.com/StephenQiu30/apelles/backend/internal/agent/domain/usage"
 )
 
 // Service manages atomic AI budget admission, settlement, and unknown-cost tracking.

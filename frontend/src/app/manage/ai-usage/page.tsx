@@ -15,7 +15,7 @@ import {
 } from '@/services/generated/api/governance';
 
 export const metadata: Metadata = {
-  title: '模型与 AI 费用治理 · ai2workspace',
+  title: '模型与 AI 费用治理 · apelles',
   description:
     '管理员专属控制台：四家受控模型目录、平台日月预算、后台入库子额度、80% 预警与未知费用核对队列。',
 };

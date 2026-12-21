@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	dom "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/memory"
+	dom "github.com/StephenQiu30/apelles/backend/internal/agent/domain/memory"
 )
 
 // Store defines the persistence boundary for Agent memories and session checkpoints.

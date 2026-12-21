@@ -1,4 +1,4 @@
-export const requiredRuntimeTag = 'ai2workspace-agent';
+export const requiredRuntimeTag = 'apelles-agent';
 
 export interface SkillMetadata {
   id: string;

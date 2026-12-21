@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation"
+	"github.com/StephenQiu30/apelles/backend/internal/creation"
 )
 
 type IndexJob struct {

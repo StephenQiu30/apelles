@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	usageapp "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/usage"
-	usagedomain "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/usage"
+	usageapp "github.com/StephenQiu30/apelles/backend/internal/agent/application/usage"
+	usagedomain "github.com/StephenQiu30/apelles/backend/internal/agent/domain/usage"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

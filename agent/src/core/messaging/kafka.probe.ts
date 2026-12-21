@@ -4,7 +4,7 @@ import {Admin} from '@platformatic/kafka';
 import {agentConfig} from '../config/agent.config.js';
 import type {AgentConfig} from '../config/agent.config.js';
 
-export const kafkaClientId = 'ai2workspace-agent';
+export const kafkaClientId = 'apelles-agent';
 
 /** Checks live broker metadata without creating topics or advancing offsets. */
 @Injectable()

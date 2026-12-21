@@ -1,4 +1,4 @@
-# ai2workspace · 学屿
+# apelles · 学屿
 
 <p align="center">
   <strong>面向原创 IP 团队的制作与共创平台</strong><br>
@@ -55,8 +55,8 @@ flowchart LR
 需要 Docker Compose。克隆仓库后，在根目录启动业务应用：
 
 ```sh
-git clone https://github.com/StephenQiu30/ai2workspace.git
-cd ai2workspace
+git clone https://github.com/StephenQiu30/apelles.git
+cd apelles
 docker compose up --build -d frontend
 ```
 

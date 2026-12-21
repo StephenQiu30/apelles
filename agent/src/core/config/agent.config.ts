@@ -62,7 +62,7 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
           origin: new URL(
             z.url({protocol: /^https?$/}).parse(env.AGENT_BACKEND_URL),
           ),
-          groupId: env.AGENT_TASK_GROUP?.trim() || 'ai2workspace-agent-steps',
+          groupId: env.AGENT_TASK_GROUP?.trim() || 'apelles-agent-steps',
           topic: env.AGENT_TASK_TOPIC?.trim() || undefined,
         }
       : undefined;

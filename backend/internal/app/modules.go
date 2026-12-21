@@ -4,12 +4,12 @@ import (
 	"context"
 	"sync"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/agent"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/commerce"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/community"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/identity"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/learning"
+	"github.com/StephenQiu30/apelles/backend/internal/agent"
+	"github.com/StephenQiu30/apelles/backend/internal/commerce"
+	"github.com/StephenQiu30/apelles/backend/internal/community"
+	"github.com/StephenQiu30/apelles/backend/internal/creation"
+	"github.com/StephenQiu30/apelles/backend/internal/identity"
+	"github.com/StephenQiu30/apelles/backend/internal/learning"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

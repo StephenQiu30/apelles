@@ -1,8 +1,8 @@
 package assistant
 
 import (
-	providerapi "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/provider"
-	usageapp "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/usage"
+	providerapi "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/provider"
+	usageapp "github.com/StephenQiu30/apelles/backend/internal/agent/application/usage"
 )
 
 // Handler serves the Agent governance and model catalog HTTP API.

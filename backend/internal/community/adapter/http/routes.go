@@ -2,10 +2,10 @@
 package http
 
 import (
-	interactionhttp "github.com/StephenQiu30/ai2workspace/backend/internal/community/adapter/http/interaction"
-	moderationhttp "github.com/StephenQiu30/ai2workspace/backend/internal/community/adapter/http/moderation"
-	notificationhttp "github.com/StephenQiu30/ai2workspace/backend/internal/community/adapter/http/notification"
-	postshttp "github.com/StephenQiu30/ai2workspace/backend/internal/community/adapter/http/posts"
+	interactionhttp "github.com/StephenQiu30/apelles/backend/internal/community/adapter/http/interaction"
+	moderationhttp "github.com/StephenQiu30/apelles/backend/internal/community/adapter/http/moderation"
+	notificationhttp "github.com/StephenQiu30/apelles/backend/internal/community/adapter/http/notification"
+	postshttp "github.com/StephenQiu30/apelles/backend/internal/community/adapter/http/posts"
 	"github.com/gin-gonic/gin"
 )
 

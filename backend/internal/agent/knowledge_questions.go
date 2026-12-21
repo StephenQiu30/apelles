@@ -6,11 +6,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/agentservice"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/http/production"
-	agentpg "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/postgres/agent"
-	app "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/agent"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/identity"
+	"github.com/StephenQiu30/apelles/backend/internal/agent/adapter/agentservice"
+	"github.com/StephenQiu30/apelles/backend/internal/agent/adapter/http/production"
+	agentpg "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/postgres/agent"
+	app "github.com/StephenQiu30/apelles/backend/internal/agent/application/agent"
+	"github.com/StephenQiu30/apelles/backend/internal/identity"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

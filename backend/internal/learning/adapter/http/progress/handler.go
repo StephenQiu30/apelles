@@ -5,9 +5,9 @@ import (
 	"errors"
 	"net/http"
 
-	authhttp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/adapter/http/auth"
-	progressapp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/application/progress"
-	progressdomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/progress"
+	authhttp "github.com/StephenQiu30/apelles/backend/internal/learning/adapter/http/auth"
+	progressapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/progress"
+	progressdomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/progress"
 	"github.com/gin-gonic/gin"
 )
 

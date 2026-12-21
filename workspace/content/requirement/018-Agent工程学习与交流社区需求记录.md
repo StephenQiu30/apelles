@@ -5,8 +5,8 @@ description: 开发者如何从一次可检查的问答，学会搭建多智能�
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档 ID | `REQ-ai2workspace-agent-learning` |
-| 所属项目 | ai2workspace · 学屿 |
+| 文档 ID | `REQ-apelles-agent-learning` |
+| 所属项目 | apelles · 学屿 |
 | 定义状态 | 2026-12-13 记录。学习方向已提出，具体场景与首版边界待评审 |
 | 提出者 / 维护者 | 项目发起人 / 待定 |
 | 关联资料 | [总体设计](../../01-项目总体设计.md) · [实验设计](../design/023-Agent工程学习与知识空间设计.md) |

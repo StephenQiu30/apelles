@@ -8,12 +8,12 @@ import (
 	"strconv"
 	"strings"
 
-	authhttp "github.com/StephenQiu30/ai2workspace/backend/internal/community/adapter/http/auth"
-	moderationapp "github.com/StephenQiu30/ai2workspace/backend/internal/community/application/moderation"
-	notificationapp "github.com/StephenQiu30/ai2workspace/backend/internal/community/application/notification"
-	postsapp "github.com/StephenQiu30/ai2workspace/backend/internal/community/application/posts"
-	moderationdomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/moderation"
-	postsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/posts"
+	authhttp "github.com/StephenQiu30/apelles/backend/internal/community/adapter/http/auth"
+	moderationapp "github.com/StephenQiu30/apelles/backend/internal/community/application/moderation"
+	notificationapp "github.com/StephenQiu30/apelles/backend/internal/community/application/notification"
+	postsapp "github.com/StephenQiu30/apelles/backend/internal/community/application/posts"
+	moderationdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/moderation"
+	postsdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/posts"
 	"github.com/gin-gonic/gin"
 )
 

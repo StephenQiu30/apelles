@@ -1,4 +1,4 @@
-export const projectName = 'ai2workspace';
+export const projectName = 'apelles';
 export const brandName = '学屿';
 export const brandEnglishName = 'Learnis';
 export const brandFullTitle = '学屿 · Learnis';

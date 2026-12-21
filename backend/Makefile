@@ -3,7 +3,7 @@ RENDER_RUNTIME := internal/creation/adapter/remotion/runtime
 RUNTIME_DEPS := $(addsuffix /node_modules/.package-lock.json,$(RENDER_RUNTIME))
 
 generate:
-	go generate ./cmd/ai2workspace
+	go generate ./cmd/apelles
 
 $(RUNTIME_DEPS): %/node_modules/.package-lock.json: %/package-lock.json %/package.json
 	cd $* && npm ci --ignore-scripts --no-audit
@@ -17,7 +17,7 @@ build: generate
 	go build ./...
 
 run: generate $(RUNTIME_DEPS)
-	go run ./cmd/ai2workspace
+	go run ./cmd/apelles
 
 init-db:
 	test -n "$$DATABASE_URL"

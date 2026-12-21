@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	interactionapp "github.com/StephenQiu30/ai2workspace/backend/internal/community/application/interaction"
-	interactiondomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/interaction"
+	interactionapp "github.com/StephenQiu30/apelles/backend/internal/community/application/interaction"
+	interactiondomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/interaction"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

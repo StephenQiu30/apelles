@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	app "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/agent"
-	k "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/knowledge"
-	usagedomain "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/usage"
+	app "github.com/StephenQiu30/apelles/backend/internal/agent/application/agent"
+	k "github.com/StephenQiu30/apelles/backend/internal/agent/application/knowledge"
+	usagedomain "github.com/StephenQiu30/apelles/backend/internal/agent/domain/usage"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

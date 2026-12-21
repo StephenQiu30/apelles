@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	authhttp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/adapter/http/auth"
-	mediaapp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/application/media"
-	mediadomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/media"
+	authhttp "github.com/StephenQiu30/apelles/backend/internal/learning/adapter/http/auth"
+	mediaapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/media"
+	mediadomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/media"
 	"github.com/gin-gonic/gin"
 )
 

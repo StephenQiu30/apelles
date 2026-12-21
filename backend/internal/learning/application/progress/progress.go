@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	progressdomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/progress"
+	progressdomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/progress"
 )
 
 // Store defines persistence operations for progress.

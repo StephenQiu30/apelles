@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strconv"
 
-	authhttp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/adapter/http/auth"
-	ordersapp "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/application/orders"
-	ordersdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/orders"
+	authhttp "github.com/StephenQiu30/apelles/backend/internal/commerce/adapter/http/auth"
+	ordersapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/orders"
+	ordersdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/orders"
 	"github.com/gin-gonic/gin"
 )
 

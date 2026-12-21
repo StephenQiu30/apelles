@@ -12,7 +12,7 @@ const (
 	Succeeded = "succeeded"
 	Failed    = "failed"
 
-	DefaultTopic = "ai2workspace.agent.steps"
+	DefaultTopic = "apelles.agent.steps"
 )
 
 var (

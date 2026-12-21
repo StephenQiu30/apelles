@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/adapter/http/studio"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/adapter/http/studio"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
 )
 
 func productionResponse[T any](t *testing.T, res *httptest.ResponseRecorder) T {

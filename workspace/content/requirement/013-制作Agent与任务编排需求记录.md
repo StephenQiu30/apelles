@@ -6,7 +6,7 @@ description: 保留 Agent 方向变更，记录授权问答、来源引用、撤
 | 项目 | 内容 |
 | --- | --- |
 | 文档 ID | `REQ-learnis-production-agent` |
-| 所属项目 | 学屿 · Learnis（`ai2workspace`） |
+| 所属项目 | 学屿 · Learnis（`apelles`） |
 | 更新日期与状态 | 2026-11-30。PI 知识库方向已明确，交互细节及试点配置待评审 |
 | 关联文档 | [专题设计](../design/014-制作Agent与任务编排设计.md) · [产品需求](../prd/012-制作Agent与任务编排产品需求.md) · [执行设计](../design/020-Agent模块组织与执行设计.md) |
 

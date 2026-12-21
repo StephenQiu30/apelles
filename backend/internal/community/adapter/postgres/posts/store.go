@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	postsapp "github.com/StephenQiu30/ai2workspace/backend/internal/community/application/posts"
-	postsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/posts"
+	postsapp "github.com/StephenQiu30/apelles/backend/internal/community/application/posts"
+	postsdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/posts"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	providerdomain "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/provider"
-	usagedomain "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/usage"
+	providerdomain "github.com/StephenQiu30/apelles/backend/internal/agent/domain/provider"
+	usagedomain "github.com/StephenQiu30/apelles/backend/internal/agent/domain/usage"
 	"github.com/gin-gonic/gin"
 )
 

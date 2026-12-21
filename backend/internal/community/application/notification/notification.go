@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	notificationdomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/notification"
+	notificationdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/notification"
 )
 
 const InaccessibleSummaryPlaceholder = "相关内容已不可访问"

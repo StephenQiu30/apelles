@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	accessdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/access"
+	accessdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/access"
 )
 
 // Store defines persistence for instructor invitations and audit logs.

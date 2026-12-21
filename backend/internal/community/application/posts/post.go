@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	postsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/posts"
+	postsdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/posts"
 )
 
 var topicCatalog = []postsdomain.TopicInfo{

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	notificationapp "github.com/StephenQiu30/ai2workspace/backend/internal/community/application/notification"
-	notificationdomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/notification"
+	notificationapp "github.com/StephenQiu30/apelles/backend/internal/community/application/notification"
+	notificationdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/notification"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

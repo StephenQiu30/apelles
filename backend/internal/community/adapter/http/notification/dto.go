@@ -1,7 +1,7 @@
 package notification
 
 import (
-	notificationdomain "github.com/StephenQiu30/ai2workspace/backend/internal/community/domain/notification"
+	notificationdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/notification"
 )
 
 // NotificationListResponse represents a paginated list of user notifications.

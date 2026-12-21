@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
 )
 
 // ArtifactStorage writes a private immutable MP4 and returns its provider version.

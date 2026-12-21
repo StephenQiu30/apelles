@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	accountsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/identity/domain/accounts"
+	accountsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/accounts"
 	"golang.org/x/crypto/bcrypt"
 )
 

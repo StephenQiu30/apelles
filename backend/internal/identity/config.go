@@ -3,9 +3,9 @@ package identity
 import (
 	"time"
 
-	accountshttp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/adapter/http/accounts"
-	smtp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/adapter/smtp/accounts"
-	accountsapp "github.com/StephenQiu30/ai2workspace/backend/internal/identity/application/accounts"
+	accountshttp "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/accounts"
+	smtp "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/smtp/accounts"
+	accountsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/accounts"
 )
 
 // Config configures identity's cookies, mail delivery, and rate limits.

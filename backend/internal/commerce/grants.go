@@ -3,8 +3,8 @@ package commerce
 import (
 	"context"
 
-	entitlementspg "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/adapter/postgres/entitlements"
-	entitlementsdomain "github.com/StephenQiu30/ai2workspace/backend/internal/commerce/domain/entitlements"
+	entitlementspg "github.com/StephenQiu30/apelles/backend/internal/commerce/adapter/postgres/entitlements"
+	entitlementsdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/entitlements"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

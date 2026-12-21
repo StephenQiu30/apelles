@@ -8,9 +8,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/agent"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/http/assistant"
-	usageapp "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/usage"
+	"github.com/StephenQiu30/apelles/backend/internal/agent"
+	"github.com/StephenQiu30/apelles/backend/internal/agent/adapter/http/assistant"
+	usageapp "github.com/StephenQiu30/apelles/backend/internal/agent/application/usage"
 	"github.com/gin-gonic/gin"
 )
 

@@ -31,9 +31,9 @@ after(async () => {
 test('returns the response body and preserves query parameters', async () => {
   const result = await request<{url: string}>('/status', {
     baseURL,
-    params: {q: 'ai2workspace'},
+    params: {q: 'apelles'},
   });
-  assert.equal(result.url, '/status?q=ai2workspace');
+  assert.equal(result.url, '/status?q=apelles');
 });
 
 test('preserves HTTP failures for the caller', async () => {

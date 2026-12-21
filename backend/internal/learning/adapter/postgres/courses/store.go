@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	coursesapp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/application/courses"
-	coursesdomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/courses"
+	coursesapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/courses"
+	coursesdomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/courses"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"

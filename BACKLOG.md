@@ -1,4 +1,4 @@
-# ai2workspace 首版 BACKLOG
+# apelles 首版 BACKLOG
 
 **M1 已提交到 `main@8d1d373`。M2 至 M6 已在同一工作区实现制作、知识问答、发布与共创链路。** 本地验收使用隔离账号、获准用于测试的素材和受控模型。真实 IP 的发布许可、COS 实桶、模型质量与结算仍须在试点环境验证。[首版范围](./workspace/content/requirement/017-原创IP首版范围与验收基线.md)
 
@@ -19,7 +19,7 @@
 | 工程任务 | 当前状态与证据 | 交付与验收 |
 | --- | --- | --- |
 | M0-01 · 统一 API 契约生成 | **已验收。** 本地与镜像共用 Swaggo 注解生成入口。当前 177 个 Swagger 操作与 Umi 客户端逐项吻合，生成函数经 Axios 连通真实 Go 服务，已验证登录、工作区授权与退出。[生成入口](./frontend/package.json) · [前端镜像](./frontend/Dockerfile) | 从仓库根执行 `pnpm -C frontend api:generate`，核对 Swagger 与实际路由、前端类型检查及镜像生产构建。[路由断言](./backend/tests/app/swagger_test.go) |
-| M0-02 · 数据库与单体生命周期 | **已通过隔离实测。** 用唯一 SQL 初始化 PostgreSQL 后，已验证 Go 单体的启动、断库恢复与正常退出。[初始化与连接](./backend/internal/infra/postgres/postgres.go) · [就绪探测](./backend/internal/app/router.go) · [进程入口](./backend/cmd/ai2workspace/main.go) | 用独立 PostgreSQL 验证空库缺表时启动失败，加载 `backend/schema.sql` 后就绪。运行中断库返回 503，恢复后回到 200，收到 SIGTERM 正常退出 |
+| M0-02 · 数据库与单体生命周期 | **已通过隔离实测。** 用唯一 SQL 初始化 PostgreSQL 后，已验证 Go 单体的启动、断库恢复与正常退出。[初始化与连接](./backend/internal/infra/postgres/postgres.go) · [就绪探测](./backend/internal/app/router.go) · [进程入口](./backend/cmd/apelles/main.go) | 用独立 PostgreSQL 验证空库缺表时启动失败，加载 `backend/schema.sql` 后就绪。运行中断库返回 503，恢复后回到 200，收到 SIGTERM 正常退出 |
 | M0-03 · 从零启动与同源联通 | **已验收。** 独立 Compose 项目用新数据库卷启动 PostgreSQL、Go 后端和业务前端。后端直达和前端同源入口均返回预期的就绪、断库和恢复状态。[Compose](./docker-compose.yml) · [前端 API 转发](./frontend/next.config.ts) | 在独立 Compose 项目、空卷和可用端口上构建并启动。先验证后端 `/api/health`，再从前端同源访问 `/api/health`，两处均返回 200 和 `status: ok`。记录复现命令、版本和结果 |
 
 以上三项按工程结果验收。六个业务专题的 22 项任务、37 项产品验收使用各自的计数。M0 的检查可以用空库和测试数据完成。[工程入口](./workspace/02-项目工程说明.md)

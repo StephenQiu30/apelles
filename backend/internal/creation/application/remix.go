@@ -3,7 +3,7 @@ package application
 import (
 	"context"
 
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
 )
 
 // Remixes stores private author drafts, immutable submissions and public projections.

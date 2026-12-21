@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	courseshttp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/adapter/http/courses"
-	progresshttp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/adapter/http/progress"
-	coursesdomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/courses"
+	courseshttp "github.com/StephenQiu30/apelles/backend/internal/learning/adapter/http/courses"
+	progresshttp "github.com/StephenQiu30/apelles/backend/internal/learning/adapter/http/progress"
+	coursesdomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/courses"
 )
 
 func TestCourseOwnershipReviewAndStateTransitions(t *testing.T) {

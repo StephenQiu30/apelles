@@ -1,4 +1,4 @@
-// Command ai2workspace runs the ai2workspace modular backend.
+// Command apelles runs the apelles modular backend.
 package main
 
 //go:generate go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g main.go --parseInternal --parseDependencyLevel 3 -o ../../api --outputTypes go,json --quiet
@@ -16,19 +16,19 @@ import (
 	"syscall"
 	"time"
 
-	_ "github.com/StephenQiu30/ai2workspace/backend/api" // Register the generated Swagger document.
-	"github.com/StephenQiu30/ai2workspace/backend/internal/agent"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/app"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/creation"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/identity"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/infra/config"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/infra/postgres"
+	_ "github.com/StephenQiu30/apelles/backend/api" // Register the generated Swagger document.
+	"github.com/StephenQiu30/apelles/backend/internal/agent"
+	"github.com/StephenQiu30/apelles/backend/internal/app"
+	"github.com/StephenQiu30/apelles/backend/internal/creation"
+	"github.com/StephenQiu30/apelles/backend/internal/identity"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/config"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/postgres"
 	"github.com/gin-gonic/gin"
 )
 
-// @title ai2workspace API
+// @title apelles API
 // @version 0.1.0
-// @description Modular backend for ai2workspace.
+// @description Modular backend for apelles.
 // @BasePath /
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))

@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	app "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/agent"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/identity"
+	app "github.com/StephenQiu30/apelles/backend/internal/agent/application/agent"
+	"github.com/StephenQiu30/apelles/backend/internal/identity"
 	"github.com/gin-gonic/gin"
 )
 

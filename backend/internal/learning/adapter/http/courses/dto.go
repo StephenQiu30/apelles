@@ -3,8 +3,8 @@ package courses
 import (
 	"time"
 
-	coursesapp "github.com/StephenQiu30/ai2workspace/backend/internal/learning/application/courses"
-	coursesdomain "github.com/StephenQiu30/ai2workspace/backend/internal/learning/domain/courses"
+	coursesapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/courses"
+	coursesdomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/courses"
 )
 
 // CreateCourseRequest defines parameters for initiating a draft course.

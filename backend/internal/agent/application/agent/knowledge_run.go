@@ -11,10 +11,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	k "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/knowledge"
-	p "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/provider"
-	usage "github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/usage"
-	ud "github.com/StephenQiu30/ai2workspace/backend/internal/agent/domain/usage"
+	k "github.com/StephenQiu30/apelles/backend/internal/agent/application/knowledge"
+	p "github.com/StephenQiu30/apelles/backend/internal/agent/application/provider"
+	usage "github.com/StephenQiu30/apelles/backend/internal/agent/application/usage"
+	ud "github.com/StephenQiu30/apelles/backend/internal/agent/domain/usage"
 )
 
 var (

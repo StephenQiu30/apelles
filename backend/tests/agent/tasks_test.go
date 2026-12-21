@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	taskdb "github.com/StephenQiu30/ai2workspace/backend/internal/agent/adapter/postgres/tasks"
-	"github.com/StephenQiu30/ai2workspace/backend/internal/agent/application/tasks"
+	taskdb "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/postgres/tasks"
+	"github.com/StephenQiu30/apelles/backend/internal/agent/application/tasks"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

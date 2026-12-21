@@ -6,7 +6,7 @@ COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/cmd ./cmd
 COPY backend/internal ./internal
-RUN go generate ./cmd/ai2workspace
+RUN go generate ./cmd/apelles
 
 FROM node:24.19.0-alpine AS build
 RUN corepack enable && corepack prepare pnpm@12.4.2 --activate
