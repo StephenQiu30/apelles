@@ -1,0 +1,5 @@
+# 语言统计与 diff 折叠优化
+workspace/public/design/** linguist-generated=true
+backend/internal/creation/adapter/remotion/runtime/package-lock.json linguist-generated=true
+**/pnpm-lock.yaml linguist-generated=true
+backend/go.sum linguist-generated=true
