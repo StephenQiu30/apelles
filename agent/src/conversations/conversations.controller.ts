@@ -1,14 +1,13 @@
 import {
   BadRequestException,
-  Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
   ParseIntPipe,
   Post,
   Query,
-  Res,
   Sse,
   UseGuards,
 } from '@nestjs/common';
@@ -24,10 +23,10 @@ import {
   unknown as unknownSchema,
 } from '@earendil-works/pi-schema';
 import type {Static} from '@earendil-works/pi-schema';
-import type {FastifyReply} from 'fastify';
 import type {Observable} from 'rxjs';
+import {PiBody} from '../common/decorators/pi-schema.decorator.js';
+import {RequestAbortSignal} from '../common/decorators/request-abort-signal.decorator.js';
 import {ServiceTokenGuard} from '../common/guards/service-token.guard.js';
-import {PiSchemaValidationPipe} from '../common/pipes/pi-schema.pipe.js';
 import {ConversationsService} from './conversations.service.js';
 
 const sourceRefSchema = obj({
@@ -83,22 +82,6 @@ const signalBodySchema = obj({
   reason: opt(str({maxLength: 512})),
 });
 
-function createDisconnectSignal(reply: FastifyReply): {
-  signal: AbortSignal;
-  cleanup: () => void;
-} {
-  const controller = new AbortController();
-  const onClose = () => controller.abort();
-  reply.raw.once('close', onClose);
-  if (reply.raw.destroyed) {
-    controller.abort();
-  }
-  return {
-    signal: controller.signal,
-    cleanup: () => reply.raw.off('close', onClose),
-  };
-}
-
 @Controller('internal')
 @UseGuards(ServiceTokenGuard)
 export class ConversationsController {
@@ -107,44 +90,48 @@ export class ConversationsController {
   @Post('conversations')
   @HttpCode(HttpStatus.OK)
   async ensure(
-    @Body(new PiSchemaValidationPipe(ensureConversationSchema))
+    @PiBody(ensureConversationSchema)
     body: Static<typeof ensureConversationSchema>,
+    @RequestAbortSignal() signal: AbortSignal,
   ) {
-    const conversation = await this.conversations.ensureConversation(body);
+    const conversation = await this.conversations.ensureConversation(
+      body,
+      signal,
+    );
     return {conversationId: Number(conversation.id)};
+  }
+
+  @Get('conversations/:id')
+  getDetails(
+    @Param('id', ParseIntPipe) id: number,
+    @RequestAbortSignal() signal: AbortSignal,
+  ) {
+    return this.conversations.getConversationDetails(id, signal);
   }
 
   @Post('conversations/:id/submissions')
   @HttpCode(HttpStatus.OK)
-  async submit(
+  submit(
     @Param('id', ParseIntPipe) id: number,
-    @Body(new PiSchemaValidationPipe(submitBodySchema))
-    body: Static<typeof submitBodySchema>,
-    @Res({passthrough: true}) reply: FastifyReply,
+    @PiBody(submitBodySchema) body: Static<typeof submitBodySchema>,
+    @RequestAbortSignal() signal: AbortSignal,
   ) {
-    const {signal, cleanup} = createDisconnectSignal(reply);
-    try {
-      return await this.conversations.submit(
-        id,
-        {
-          type: body.type ?? 'input',
-          ...(body.content !== undefined ? {content: body.content} : {}),
-          ...(body.requestId !== undefined ? {requestId: body.requestId} : {}),
-          ...(body.whenBusy !== undefined ? {whenBusy: body.whenBusy} : {}),
-          ...(body.whenIdle !== undefined ? {whenIdle: body.whenIdle} : {}),
-          ...(body.forcedMode !== undefined
-            ? {forcedMode: body.forcedMode}
-            : {}),
-          ...(body.revokedSourceRefs !== undefined
-            ? {revokedSourceRefs: body.revokedSourceRefs}
-            : {}),
-          ...(body.wait !== undefined ? {wait: body.wait} : {}),
-        },
-        signal,
-      );
-    } finally {
-      cleanup();
-    }
+    return this.conversations.submit(
+      id,
+      {
+        type: body.type ?? 'input',
+        ...(body.content !== undefined ? {content: body.content} : {}),
+        ...(body.requestId !== undefined ? {requestId: body.requestId} : {}),
+        ...(body.whenBusy !== undefined ? {whenBusy: body.whenBusy} : {}),
+        ...(body.whenIdle !== undefined ? {whenIdle: body.whenIdle} : {}),
+        ...(body.forcedMode !== undefined ? {forcedMode: body.forcedMode} : {}),
+        ...(body.revokedSourceRefs !== undefined
+          ? {revokedSourceRefs: body.revokedSourceRefs}
+          : {}),
+        ...(body.wait !== undefined ? {wait: body.wait} : {}),
+      },
+      signal,
+    );
   }
 
   @Sse('conversations/:id/stream')
@@ -165,27 +152,35 @@ export class ConversationsController {
 
   @Post('conversations/:id/abort')
   @HttpCode(HttpStatus.OK)
-  abort(@Param('id', ParseIntPipe) id: number) {
-    return this.conversations.abort(id);
+  abort(
+    @Param('id', ParseIntPipe) id: number,
+    @RequestAbortSignal() signal: AbortSignal,
+  ) {
+    return this.conversations.abort(id, signal);
   }
 
   @Post('conversations/:id/compact')
   @HttpCode(HttpStatus.OK)
   compact(
     @Param('id', ParseIntPipe) id: number,
-    @Body(new PiSchemaValidationPipe(compactBodySchema))
-    body: Static<typeof compactBodySchema>,
+    @PiBody(compactBodySchema) body: Static<typeof compactBodySchema>,
+    @RequestAbortSignal() signal: AbortSignal,
   ) {
-    return this.conversations.compact(id, body.instructions);
+    return this.conversations.compact(id, body.instructions, signal);
   }
 
   @Post('signals/:taskId')
   @HttpCode(HttpStatus.OK)
   deliverSignal(
     @Param('taskId', ParseIntPipe) taskId: number,
-    @Body(new PiSchemaValidationPipe(signalBodySchema))
-    body: Static<typeof signalBodySchema>,
+    @PiBody(signalBodySchema) body: Static<typeof signalBodySchema>,
+    @RequestAbortSignal() signal: AbortSignal,
   ) {
-    return this.conversations.deliverApprovalSignal(taskId, body);
+    return this.conversations.deliverApprovalSignal(taskId, body, signal);
+  }
+
+  @Get('tasks/inspect')
+  inspect(@RequestAbortSignal() signal: AbortSignal) {
+    return this.conversations.inspectRuntime(signal);
   }
 }

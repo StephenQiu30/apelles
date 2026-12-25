@@ -1,17 +1,15 @@
 import {
-  Body,
   Controller,
   HttpCode,
   HttpStatus,
   Post,
-  Res,
   UseGuards,
 } from '@nestjs/common';
 import {arr, bool, obj, opt, str} from '@earendil-works/pi-schema';
 import type {Static} from '@earendil-works/pi-schema';
-import type {FastifyReply} from 'fastify';
+import {PiBody} from '../common/decorators/pi-schema.decorator.js';
+import {RequestAbortSignal} from '../common/decorators/request-abort-signal.decorator.js';
 import {ServiceTokenGuard} from '../common/guards/service-token.guard.js';
-import {PiSchemaValidationPipe} from '../common/pipes/pi-schema.pipe.js';
 import {ConversationsService} from './conversations.service.js';
 
 const sourceRefSchema = obj({
@@ -38,44 +36,33 @@ export class RunsCompatController {
   @Post()
   @HttpCode(HttpStatus.OK)
   async run(
-    @Body(
-      new PiSchemaValidationPipe(runCompatRequestSchema, {
-        message: '请输入 1 至 4096 个字符的 prompt',
-      }),
-    )
+    @PiBody(runCompatRequestSchema, {
+      message: '请输入 1 至 4096 个字符的 prompt',
+    })
     body: Static<typeof runCompatRequestSchema>,
-    @Res({passthrough: true}) reply: FastifyReply,
+    @RequestAbortSignal() signal: AbortSignal,
   ) {
-    const disconnected = new AbortController();
-    const onClose = () => disconnected.abort();
-    reply.raw.once('close', onClose);
-    if (reply.raw.destroyed) {
-      disconnected.abort();
-    }
-    try {
-      const outcome = await this.conversations.runSync(
-        {
-          prompt: body.prompt.trim(),
-          ...(body.sessionId ? {sessionId: body.sessionId} : {}),
-          ...(body.workspaceId ? {workspaceId: body.workspaceId} : {}),
-          ...(body.userId ? {userId: body.userId} : {}),
-          ...(body.requestId ? {requestId: body.requestId} : {}),
-          ...(body.enableMemory !== undefined
-            ? {enableMemory: body.enableMemory}
-            : {}),
-          ...(body.revokedSourceRefs
-            ? {revokedSourceRefs: body.revokedSourceRefs}
-            : {}),
-        },
-        disconnected.signal,
-      );
-      return {
-        text: outcome.text,
-        conversationId: outcome.conversationId,
-        turns: outcome.turns,
-      };
-    } finally {
-      reply.raw.off('close', onClose);
-    }
+    const outcome = await this.conversations.runSync(
+      {
+        prompt: body.prompt.trim(),
+        ...(body.sessionId ? {sessionId: body.sessionId} : {}),
+        ...(body.workspaceId ? {workspaceId: body.workspaceId} : {}),
+        ...(body.userId ? {userId: body.userId} : {}),
+        ...(body.requestId ? {requestId: body.requestId} : {}),
+        ...(body.enableMemory !== undefined
+          ? {enableMemory: body.enableMemory}
+          : {}),
+        ...(body.revokedSourceRefs
+          ? {revokedSourceRefs: body.revokedSourceRefs}
+          : {}),
+      },
+      signal,
+    );
+    return {
+      text: outcome.text,
+      conversationId: outcome.conversationId,
+      turns: outcome.turns,
+      ...(outcome.usage ? {usage: outcome.usage} : {}),
+    };
   }
 }

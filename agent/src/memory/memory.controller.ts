@@ -1,18 +1,16 @@
 import {
-  Body,
   Controller,
   Delete,
   HttpCode,
   HttpStatus,
   Param,
   Post,
-  Query,
   UseGuards,
 } from '@nestjs/common';
 import {arr, bool, int, obj, oneOf, opt, str} from '@earendil-works/pi-schema';
 import type {Static} from '@earendil-works/pi-schema';
+import {PiBody, PiQuery} from '../common/decorators/pi-schema.decorator.js';
 import {ServiceTokenGuard} from '../common/guards/service-token.guard.js';
-import {PiSchemaValidationPipe} from '../common/pipes/pi-schema.pipe.js';
 import {MemoryService} from './memory.service.js';
 
 const sourceRefSchema = obj({
@@ -62,8 +60,7 @@ export class MemoryController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   save(
-    @Body(new PiSchemaValidationPipe(saveMemoryBodySchema))
-    body: Static<typeof saveMemoryBodySchema>,
+    @PiBody(saveMemoryBodySchema) body: Static<typeof saveMemoryBodySchema>,
   ) {
     return this.memory.saveMemory(body);
   }
@@ -71,8 +68,7 @@ export class MemoryController {
   @Post('recall')
   @HttpCode(HttpStatus.OK)
   async recall(
-    @Body(new PiSchemaValidationPipe(recallMemoryBodySchema))
-    body: Static<typeof recallMemoryBodySchema>,
+    @PiBody(recallMemoryBodySchema) body: Static<typeof recallMemoryBodySchema>,
   ) {
     const memories = await this.memory.recallMemories(body);
     return {memories};
@@ -82,8 +78,7 @@ export class MemoryController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async forget(
     @Param('id') id: string,
-    @Query(new PiSchemaValidationPipe(deleteQuerySchema))
-    query: Static<typeof deleteQuerySchema>,
+    @PiQuery(deleteQuerySchema) query: Static<typeof deleteQuerySchema>,
   ) {
     await this.memory.forgetMemory(query.workspaceId, query.userId, id);
   }
@@ -91,8 +86,7 @@ export class MemoryController {
   @Post('revoke-source')
   @HttpCode(HttpStatus.OK)
   async revokeBySource(
-    @Body(new PiSchemaValidationPipe(revokeSourceBodySchema))
-    body: Static<typeof revokeSourceBodySchema>,
+    @PiBody(revokeSourceBodySchema) body: Static<typeof revokeSourceBodySchema>,
   ) {
     const revokedCount = await this.memory.revokeBySource(body.workspaceId, {
       sourceId: body.sourceId,

@@ -71,10 +71,10 @@ describe('Prisma + Pi Durable end-to-end persistence, restart recovery, and HITL
       let parkedTaskId = 0;
 
       // ---- Process 1: Start conversation, save memory, trigger high-risk tool -> parks on ApprovalSignal ----
-      const proc1 = await createTestApp({
-        AGENT_STORAGE_MODE: 'prisma',
-        AGENT_DATABASE_URL: databaseUrl,
-      });
+      const proc1 = await createTestApp(
+        {AGENT_DATABASE_URL: databaseUrl},
+        {cleanDb: false},
+      );
       try {
         const harnessSvc1 = proc1.app.get(DurableHarnessService);
         harnessSvc1.installExtension(publishExtension);
@@ -154,10 +154,10 @@ describe('Prisma + Pi Durable end-to-end persistence, restart recovery, and HITL
       }
 
       // ---- Process 2: Fresh NestJS + Fastify + Prisma + Harness boots from PostgreSQL ----
-      const proc2 = await createTestApp({
-        AGENT_STORAGE_MODE: 'prisma',
-        AGENT_DATABASE_URL: databaseUrl,
-      });
+      const proc2 = await createTestApp(
+        {AGENT_DATABASE_URL: databaseUrl},
+        {cleanDb: false},
+      );
       try {
         const harnessSvc2 = proc2.app.get(DurableHarnessService);
         harnessSvc2.installExtension(publishExtension);

@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Get,
   HttpCode,
@@ -19,8 +18,8 @@ import {
   str,
 } from '@earendil-works/pi-schema';
 import type {Static} from '@earendil-works/pi-schema';
+import {PiBody} from '../common/decorators/pi-schema.decorator.js';
 import {ServiceTokenGuard} from '../common/guards/service-token.guard.js';
-import {PiSchemaValidationPipe} from '../common/pipes/pi-schema.pipe.js';
 import {McpService} from './mcp.service.js';
 
 const upsertMcpServerSchema = obj({
@@ -49,8 +48,7 @@ export class McpController {
   @Post('servers')
   @HttpCode(HttpStatus.OK)
   upsert(
-    @Body(new PiSchemaValidationPipe(upsertMcpServerSchema))
-    body: Static<typeof upsertMcpServerSchema>,
+    @PiBody(upsertMcpServerSchema) body: Static<typeof upsertMcpServerSchema>,
   ) {
     return this.mcp.upsertServer(body);
   }

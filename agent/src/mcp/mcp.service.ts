@@ -1,12 +1,6 @@
 import {createHash} from 'node:crypto';
-import {
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-  Optional,
-} from '@nestjs/common';
-import type {OnModuleDestroy} from '@nestjs/common';
+import {Injectable, Logger, NotFoundException} from '@nestjs/common';
+import type {OnModuleDestroy, OnModuleInit} from '@nestjs/common';
 import {defineExtension, defineTool} from '@earendil-works/pi-durable';
 import {
   createMcpToolName,
@@ -18,8 +12,6 @@ import {
   toLlmContent,
 } from '@earendil-works/pi-mcp';
 import type {McpTransport, Tool as McpTool} from '@earendil-works/pi-mcp';
-import {agentConfig} from '../core/config/agent.config.js';
-import type {AgentConfig} from '../core/config/agent.config.js';
 import type {McpTransportKind, Prisma} from '../generated/prisma/client.js';
 import {DurableHarnessService} from '../pi/durable-harness.service.js';
 import {PrismaService} from '../prisma/prisma.service.js';
@@ -104,48 +96,56 @@ function parseHashRecord(raw: unknown): Record<string, string> {
 }
 
 /**
- * Governed MCP Client service built natively on `@earendil-works/pi-mcp` + Prisma.
- * Connects approved servers, checks tool allowlists & SHA-256 schema pins, and
- * hot-installs each server's tools as a native Pi Durable extension.
+ * Pure Prisma + `@earendil-works/pi-mcp` governed MCP Client service.
+ * Auto-hydrates enabled servers from PostgreSQL on startup (best-effort per server),
+ * enforces allowlists + SHA-256 schema pins, and hot-installs Pi Durable extensions.
  */
 @Injectable()
-export class McpService implements OnModuleDestroy {
+export class McpService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(McpService.name);
-  private readonly fallbackServers = new Map<string, McpServerRecord>();
   private readonly activeClients = new Map<string, McpClient>();
   private readonly registeredToolsByServer = new Map<string, string[]>();
 
   constructor(
-    @Inject(agentConfig.KEY) private readonly config: AgentConfig,
+    private readonly prisma: PrismaService,
     private readonly harness: DurableHarnessService,
-    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
-  private usePrisma(): PrismaService | undefined {
-    return this.config.storageMode === 'prisma' ? this.prisma : undefined;
+  async onModuleInit(): Promise<void> {
+    const servers = await this.prisma.agentMcpServer.findMany({
+      where: {enabled: true},
+      orderBy: {id: 'asc'},
+      select: {id: true},
+    });
+    for (const server of servers) {
+      try {
+        const report = await this.syncServer(server.id);
+        this.logger.log(
+          `Auto-hydrated MCP server "${server.id}" (${report.registered.length} tools)`,
+        );
+      } catch (error) {
+        this.logger.warn(
+          `Skipping startup hydration for MCP server "${server.id}": ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
   }
 
   async listServers(): Promise<McpServerRecord[]> {
-    const prisma = this.usePrisma();
-    if (prisma) {
-      const rows = await prisma.agentMcpServer.findMany({
-        orderBy: {id: 'asc'},
-      });
-      return rows.map((row) => ({
-        id: row.id,
-        transport: row.transport,
-        endpoint: row.endpoint,
-        enabled: row.enabled,
-        allowedTools: [...row.allowedTools],
-        pinnedSchemaHashes: parseHashRecord(row.pinnedSchemaHashes),
-        defaultRiskLevel: row.defaultRiskLevel,
-        requiresApproval: row.requiresApproval,
-        timeoutMs: row.timeoutMs,
-      }));
-    }
-    return [...this.fallbackServers.values()].sort((a, b) =>
-      a.id.localeCompare(b.id),
-    );
+    const rows = await this.prisma.agentMcpServer.findMany({
+      orderBy: {id: 'asc'},
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      transport: row.transport,
+      endpoint: row.endpoint,
+      enabled: row.enabled,
+      allowedTools: [...row.allowedTools],
+      pinnedSchemaHashes: parseHashRecord(row.pinnedSchemaHashes),
+      defaultRiskLevel: row.defaultRiskLevel,
+      requiresApproval: row.requiresApproval,
+      timeoutMs: row.timeoutMs,
+    }));
   }
 
   async upsertServer(input: UpsertMcpServerInput): Promise<McpServerRecord> {
@@ -163,62 +163,53 @@ export class McpService implements OnModuleDestroy {
       requiresApproval: input.requiresApproval ?? true,
       timeoutMs: input.timeoutMs ?? 15_000,
     };
-    const prisma = this.usePrisma();
-    if (prisma) {
-      await prisma.agentMcpServer.upsert({
-        where: {id: record.id},
-        create: {
-          id: record.id,
-          transport: record.transport,
-          endpoint: record.endpoint,
-          enabled: record.enabled,
-          allowedTools: record.allowedTools,
-          pinnedSchemaHashes:
-            record.pinnedSchemaHashes as unknown as Prisma.InputJsonValue,
-          defaultRiskLevel: record.defaultRiskLevel,
-          requiresApproval: record.requiresApproval,
-          timeoutMs: record.timeoutMs,
-        },
-        update: {
-          transport: record.transport,
-          endpoint: record.endpoint,
-          enabled: record.enabled,
-          allowedTools: record.allowedTools,
-          pinnedSchemaHashes:
-            record.pinnedSchemaHashes as unknown as Prisma.InputJsonValue,
-          defaultRiskLevel: record.defaultRiskLevel,
-          requiresApproval: record.requiresApproval,
-          timeoutMs: record.timeoutMs,
-        },
-      });
-    } else {
-      this.fallbackServers.set(record.id, record);
-    }
+    await this.prisma.agentMcpServer.upsert({
+      where: {id: record.id},
+      create: {
+        id: record.id,
+        transport: record.transport,
+        endpoint: record.endpoint,
+        enabled: record.enabled,
+        allowedTools: record.allowedTools,
+        pinnedSchemaHashes:
+          record.pinnedSchemaHashes as unknown as Prisma.InputJsonValue,
+        defaultRiskLevel: record.defaultRiskLevel,
+        requiresApproval: record.requiresApproval,
+        timeoutMs: record.timeoutMs,
+      },
+      update: {
+        transport: record.transport,
+        endpoint: record.endpoint,
+        enabled: record.enabled,
+        allowedTools: record.allowedTools,
+        pinnedSchemaHashes:
+          record.pinnedSchemaHashes as unknown as Prisma.InputJsonValue,
+        defaultRiskLevel: record.defaultRiskLevel,
+        requiresApproval: record.requiresApproval,
+        timeoutMs: record.timeoutMs,
+      },
+    });
     return record;
   }
 
   async getServer(serverId: string): Promise<McpServerRecord | undefined> {
-    const prisma = this.usePrisma();
-    if (prisma) {
-      const row = await prisma.agentMcpServer.findUnique({
-        where: {id: serverId},
-      });
-      if (!row) {
-        return undefined;
-      }
-      return {
-        id: row.id,
-        transport: row.transport,
-        endpoint: row.endpoint,
-        enabled: row.enabled,
-        allowedTools: [...row.allowedTools],
-        pinnedSchemaHashes: parseHashRecord(row.pinnedSchemaHashes),
-        defaultRiskLevel: row.defaultRiskLevel,
-        requiresApproval: row.requiresApproval,
-        timeoutMs: row.timeoutMs,
-      };
+    const row = await this.prisma.agentMcpServer.findUnique({
+      where: {id: serverId},
+    });
+    if (!row) {
+      return undefined;
     }
-    return this.fallbackServers.get(serverId);
+    return {
+      id: row.id,
+      transport: row.transport,
+      endpoint: row.endpoint,
+      enabled: row.enabled,
+      allowedTools: [...row.allowedTools],
+      pinnedSchemaHashes: parseHashRecord(row.pinnedSchemaHashes),
+      defaultRiskLevel: row.defaultRiskLevel,
+      requiresApproval: row.requiresApproval,
+      timeoutMs: row.timeoutMs,
+    };
   }
 
   /**

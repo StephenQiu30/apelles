@@ -18,9 +18,8 @@
     "types:check": "tsc --noEmit",
     "lint": "eslint .",
     "format:check": "prettier --check 'src/**/*.ts' '!src/generated/**' 'tests/**/*.ts' prisma.config.ts '*.json' '*.mjs'",
-    "test": "pnpm build && node --test tests/unit/*.test.ts",
+    "test": "pnpm build && node --test --test-concurrency=1 tests/unit/*.test.ts",
     "test:integration": "pnpm build && node --test --test-concurrency=1 tests/integration/prisma_storage.conformance.test.ts tests/integration/durable_recovery.test.ts",
-    "test:evals": "pnpm build && node --test tests/evals/*.test.ts",
     "test:kafka": "pnpm build && node --test tests/integration/kafka.test.ts"
   },
   "dependencies": {

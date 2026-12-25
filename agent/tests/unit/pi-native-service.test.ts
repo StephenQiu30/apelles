@@ -14,6 +14,7 @@ import {defineExtension, defineTool} from '@earendil-works/pi-durable';
 import {createInMemoryTransportPair} from '@earendil-works/pi-mcp/testing';
 import {obj, str} from '@earendil-works/pi-schema';
 import {computeMcpToolSchemaHash, McpService} from '#agent/mcp/mcp.service';
+import {ModelsService} from '#agent/pi/models.service';
 import {DurableHarnessService} from '#agent/pi/durable-harness.service';
 import {parseStepMessage} from '#agent/tasks/step.consumer';
 import {processDispatchedStep} from '#agent/tasks/step.worker';
@@ -27,12 +28,26 @@ describe('NestJS + Fastify + Pi Native Agent Service', () => {
   it('serves /health, /ready, auth guard, and pi-schema validation', async () => {
     const {app, close} = await createTestApp();
     try {
-      const health = await app.inject({method: 'GET', url: '/health'});
+      const health = await app.inject({
+        method: 'GET',
+        url: '/health',
+        headers: {'x-request-id': 'req-trace-123'},
+      });
       assert.equal(health.statusCode, 200);
       assert.deepEqual(health.json(), {status: 'ok'});
+      assert.equal(health.headers['x-request-id'], 'req-trace-123');
 
       const ready = await app.inject({method: 'GET', url: '/ready'});
       assert.equal(ready.statusCode, 200);
+
+      // Verify builtinModels() natively exposes Pi AI's full provider catalog.
+      const modelsService = app.get(ModelsService);
+      const providerIds = modelsService.models.getProviders().map((p) => p.id);
+      assert.ok(providerIds.includes('openai'));
+      assert.ok(providerIds.includes('anthropic'));
+      assert.ok(providerIds.includes('deepseek'));
+      assert.ok(providerIds.includes('vercel-ai-gateway'));
+      assert.ok(providerIds.length >= 15);
 
       const unauth = await app.inject({
         method: 'POST',
@@ -96,6 +111,27 @@ describe('NestJS + Fastify + Pi Native Agent Service', () => {
       assert.equal(second.statusCode, 200);
       assert.equal(second.json<{text: string}>().text, body1.text);
       assert.equal(faux.state.callCount, 1);
+
+      const details = await app.inject({
+        method: 'GET',
+        url: `/internal/conversations/${String(body1.conversationId)}`,
+        headers: authHeader,
+      });
+      assert.equal(details.statusCode, 200);
+      const detailBody = details.json<{
+        workspaceId: string;
+        messages: Array<{role: string; text: string}>;
+      }>();
+      assert.equal(detailBody.workspaceId, 'ws-1');
+      assert.equal(detailBody.messages.length, 2);
+
+      const inspect = await app.inject({
+        method: 'GET',
+        url: '/internal/tasks/inspect',
+        headers: authHeader,
+      });
+      assert.equal(inspect.statusCode, 200);
+      assert.ok('wake' in inspect.json<Record<string, unknown>>());
     } finally {
       await close();
     }
@@ -549,12 +585,40 @@ describe('NestJS + Fastify + Pi Native Agent Service', () => {
     const {app, faux, close} = await createTestApp();
     try {
       // 1) research_verify: 2 parallel researcher branches + 1 independent verifier
+      // Also verify that child branch conversations never receive `delegate_subagent`.
+      const observedBranchTools: string[][] = [];
       faux.setResponses([
-        fauxAssistantMessage('分支1取证：初稿设定为银怀表（v1）。'),
-        fauxAssistantMessage('分支2取证：终稿设定改为青铜怀表（v2）。'),
-        fauxAssistantMessage(
-          '复核结论 [supported]：终稿 v2 已更新为青铜怀表，覆盖初稿 v1。',
-        ),
+        (context) => {
+          const sys = context.messages.find((m) => m.role === 'system');
+          observedBranchTools.push(
+            sys && 'tools' in sys && Array.isArray(sys.tools)
+              ? sys.tools.map((t) => t.name)
+              : [],
+          );
+          return fauxAssistantMessage('分支1取证：初稿设定为银怀表（v1）。');
+        },
+        (context) => {
+          const sys = context.messages.find((m) => m.role === 'system');
+          observedBranchTools.push(
+            sys && 'tools' in sys && Array.isArray(sys.tools)
+              ? sys.tools.map((t) => t.name)
+              : [],
+          );
+          return fauxAssistantMessage(
+            '分支2取证：终稿设定改为青铜怀表（v2）。',
+          );
+        },
+        (context) => {
+          const sys = context.messages.find((m) => m.role === 'system');
+          observedBranchTools.push(
+            sys && 'tools' in sys && Array.isArray(sys.tools)
+              ? sys.tools.map((t) => t.name)
+              : [],
+          );
+          return fauxAssistantMessage(
+            '复核结论 [supported]：终稿 v2 已更新为青铜怀表，覆盖初稿 v1。',
+          );
+        },
       ]);
 
       const rvResp = await app.inject({
@@ -577,6 +641,13 @@ describe('NestJS + Fastify + Pi Native Agent Service', () => {
       assert.equal(rv.status, 'answered');
       assert.equal(rv.branches.length, 2);
       assert.ok(rv.answer.includes('青铜怀表'));
+      assert.equal(observedBranchTools.length, 3);
+      for (const toolNames of observedBranchTools) {
+        assert.ok(
+          !toolNames.includes('delegate_subagent'),
+          'Child branch conversations must never have delegate_subagent',
+        );
+      }
 
       // 2) delegated: coordinator invokes replay-safe delegate_subagent tool
       faux.setResponses([

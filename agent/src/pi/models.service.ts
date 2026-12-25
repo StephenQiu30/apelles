@@ -1,21 +1,16 @@
 import {Inject, Injectable} from '@nestjs/common';
-import {createModels, createProvider} from '@earendil-works/pi-ai';
+import {createProvider} from '@earendil-works/pi-ai';
 import type {Api, Model, MutableModels, Provider} from '@earendil-works/pi-ai';
 import {openAICompletionsApi} from '@earendil-works/pi-ai/api/openai-completions.lazy';
-import {anthropicProvider} from '@earendil-works/pi-ai/providers/anthropic';
-import {deepseekProvider} from '@earendil-works/pi-ai/providers/deepseek';
-import {googleProvider} from '@earendil-works/pi-ai/providers/google';
-import {openaiProvider} from '@earendil-works/pi-ai/providers/openai';
-import {openrouterProvider} from '@earendil-works/pi-ai/providers/openrouter';
-import {vercelAIGatewayProvider} from '@earendil-works/pi-ai/providers/vercel-ai-gateway';
+import {builtinModels} from '@earendil-works/pi-ai/providers/all';
 import type {ModelRef} from '@earendil-works/pi-durable';
 import {ModelNotConfiguredError} from '../common/filters/agent-exception.filter.js';
 import {agentConfig} from '../core/config/agent.config.js';
 import type {AgentConfig} from '../core/config/agent.config.js';
 
 /**
- * Native `@earendil-works/pi-ai` Models registry owning built-in and custom providers.
- * Replaces the legacy Vercel AI SDK bridge completely.
+ * Native `@earendil-works/pi-ai` Models registry backed by `builtinModels()`
+ * (all 30+ lazy-loaded Pi providers) plus optional custom OpenAI-compatible provider.
  */
 @Injectable()
 export class ModelsService {
@@ -23,7 +18,7 @@ export class ModelsService {
   private defaultRef?: ModelRef;
 
   constructor(@Inject(agentConfig.KEY) config: AgentConfig) {
-    this.models = createModels({
+    this.models = builtinModels({
       identity: {
         userAgent: 'detailed',
         attribution: {
@@ -33,13 +28,6 @@ export class ModelsService {
         },
       },
     });
-
-    this.models.setProvider(vercelAIGatewayProvider());
-    this.models.setProvider(openaiProvider());
-    this.models.setProvider(anthropicProvider());
-    this.models.setProvider(deepseekProvider());
-    this.models.setProvider(googleProvider());
-    this.models.setProvider(openrouterProvider());
 
     if (config.customProvider) {
       const custom = config.customProvider;

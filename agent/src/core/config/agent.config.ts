@@ -13,7 +13,6 @@ const timeoutValidator = compile(int({minimum: 1000, maximum: 2_147_483_647}), {
   coerce: true,
 });
 const boolFlagValidator = compile(oneOf(['true', 'false']));
-const storageModeValidator = compile(oneOf(['prisma', 'memory']));
 const nonEmptyStrValidator = compile(str({minLength: 1}));
 
 function unwrap<T>(result: ParseResult<T>, label: string): T {
@@ -100,7 +99,6 @@ export interface AgentConfig {
   timeoutMs: number;
   defaultModel?: PiModelSelectionConfig;
   customProvider?: CustomOpenAiProviderConfig;
-  storageMode: 'prisma' | 'memory';
   brokers?: string[];
   tasks?: AgentTaskConsumerConfig;
   skills?: AgentSkillsSyncConfig;
@@ -130,12 +128,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): AgentConfig {
     timeoutValidator.parse(env.AGENT_RUN_TIMEOUT_MS?.trim() || 90_000),
     'AGENT_RUN_TIMEOUT_MS',
   );
-  const storageMode = unwrap(
-    storageModeValidator.validate(env.AGENT_STORAGE_MODE?.trim() || 'prisma'),
-    'AGENT_STORAGE_MODE',
-  );
 
-  // Native Pi provider + model selection (with clean fallback to legacy AI_GATEWAY_* vars).
+  // Native Pi provider + model selection.
   const customBaseUrl =
     env.PI_CUSTOM_BASE_URL?.trim() || env.AI_GATEWAY_BASE_URL?.trim();
   const customApiKey =
@@ -254,7 +248,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): AgentConfig {
     timeoutMs,
     ...(defaultModel ? {defaultModel} : {}),
     ...(customProvider ? {customProvider} : {}),
-    storageMode,
     ...(brokers ? {brokers} : {}),
     ...(tasks ? {tasks} : {}),
     ...(skills ? {skills} : {}),

@@ -1,17 +1,15 @@
 import {
-  Body,
   Controller,
   HttpCode,
   HttpStatus,
   Post,
-  Res,
   UseGuards,
 } from '@nestjs/common';
 import {obj, str} from '@earendil-works/pi-schema';
 import type {Static} from '@earendil-works/pi-schema';
-import type {FastifyReply} from 'fastify';
+import {PiBody} from '../common/decorators/pi-schema.decorator.js';
+import {RequestAbortSignal} from '../common/decorators/request-abort-signal.decorator.js';
 import {ServiceTokenGuard} from '../common/guards/service-token.guard.js';
-import {PiSchemaValidationPipe} from '../common/pipes/pi-schema.pipe.js';
 import {KnowledgeRunsService} from './knowledge-runs.service.js';
 
 const knowledgeRunRequestSchema = obj({
@@ -28,21 +26,11 @@ export class KnowledgeRunsController {
 
   @Post()
   @HttpCode(HttpStatus.OK)
-  async run(
-    @Body(new PiSchemaValidationPipe(knowledgeRunRequestSchema))
+  run(
+    @PiBody(knowledgeRunRequestSchema)
     body: Static<typeof knowledgeRunRequestSchema>,
-    @Res({passthrough: true}) reply: FastifyReply,
+    @RequestAbortSignal() signal: AbortSignal,
   ) {
-    const disconnected = new AbortController();
-    const onClose = () => disconnected.abort();
-    reply.raw.once('close', onClose);
-    if (reply.raw.destroyed) {
-      disconnected.abort();
-    }
-    try {
-      return await this.knowledgeRuns.run(body, disconnected.signal);
-    } finally {
-      reply.raw.off('close', onClose);
-    }
+    return this.knowledgeRuns.run(body, signal);
   }
 }

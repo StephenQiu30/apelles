@@ -1,16 +1,12 @@
-import {Inject, Injectable, Logger, Optional} from '@nestjs/common';
+import {Inject, Injectable, Logger} from '@nestjs/common';
 import type {OnModuleDestroy, OnModuleInit} from '@nestjs/common';
 import {
   BACKGROUND_CONTEXT,
   withAbortSignal,
 } from '@earendil-works/chord/context';
 import type {Context} from '@earendil-works/chord/context';
-import {
-  createRegistry,
-  Harness,
-  MemoryStorage,
-} from '@earendil-works/pi-durable';
-import type {Extension, Registry, Storage} from '@earendil-works/pi-durable';
+import {createRegistry, Harness} from '@earendil-works/pi-durable';
+import type {Extension, Registry} from '@earendil-works/pi-durable';
 import {agentConfig} from '../core/config/agent.config.js';
 import type {AgentConfig} from '../core/config/agent.config.js';
 import {PrismaService} from '../prisma/prisma.service.js';
@@ -27,7 +23,7 @@ export function toChordContext(signal?: AbortSignal): Context {
 
 /**
  * Owns the singleton Pi Durable `Harness`, its `Registry` of native extensions,
- * and the `PrismaDurableStorage` (or `MemoryStorage` in isolated unit tests).
+ * and the sole PostgreSQL-backed `PrismaDurableStorage`.
  */
 @Injectable()
 export class DurableHarnessService implements OnModuleInit, OnModuleDestroy {
@@ -35,12 +31,12 @@ export class DurableHarnessService implements OnModuleInit, OnModuleDestroy {
   readonly registry: Registry = createRegistry();
   private readonly approvalRequiredTools = new Set<string>();
   private harness?: Harness;
-  private storage?: Storage;
+  private storage?: PrismaDurableStorage;
 
   constructor(
     @Inject(agentConfig.KEY) private readonly config: AgentConfig,
     private readonly modelsService: ModelsService,
-    @Optional() private readonly prisma?: PrismaService,
+    private readonly prisma: PrismaService,
   ) {
     this.registry.install(createCoreGuardExtension());
     this.registry.install(
@@ -65,19 +61,10 @@ export class DurableHarnessService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleInit(): Promise<void> {
-    if (this.config.storageMode === 'prisma') {
-      if (!this.prisma) {
-        throw new Error(
-          'AGENT_STORAGE_MODE=prisma requires PrismaService to be available',
-        );
-      }
-      this.storage = await PrismaDurableStorage.open(this.prisma, {
-        schema: this.prisma.schema,
-        disconnectOnClose: false,
-      });
-    } else {
-      this.storage = new MemoryStorage();
-    }
+    this.storage = await PrismaDurableStorage.open(this.prisma, {
+      schema: this.prisma.schema,
+      disconnectOnClose: false,
+    });
 
     this.harness = await Harness.open(
       this.storage,
@@ -118,7 +105,7 @@ export class DurableHarnessService implements OnModuleInit, OnModuleDestroy {
     );
     this.harness.resume();
     this.logger.log(
-      `Pi Durable Harness opened with ${this.config.storageMode} storage`,
+      `Pi Durable Harness opened on PostgreSQL schema "${this.prisma.schema}"`,
     );
   }
 

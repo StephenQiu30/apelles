@@ -30,9 +30,8 @@ curl -fsS http://127.0.0.1:3124/ready
 | --- | --- |
 | `AGENT_PORT` | HTTP 监听端口，默认 `3124`。 |
 | `AGENT_SERVICE_TOKEN` | 内部接口 Bearer 鉴权令牌。 |
-| `AGENT_DATABASE_URL` | PostgreSQL 连接串（默认使用独立 `schema=agent`）。 |
-| `AGENT_STORAGE_MODE` | `prisma`（默认，PostgreSQL 持久化）或 `memory`（单测隔离模式）。 |
-| `PI_DEFAULT_PROVIDER`、`PI_DEFAULT_MODEL` | 默认 Pi Provider（如 `vercel-ai-gateway`、`openai`、`anthropic`、`deepseek`、`google`、`openrouter`）与模型 ID；对应 API Key 由 `@earendil-works/pi-ai` 原生从标准环境变量解析。 |
+| `AGENT_DATABASE_URL` | PostgreSQL 连接串（默认使用独立 `schema=agent`，由 Prisma 唯一承载持久存储）。 |
+| `PI_DEFAULT_PROVIDER`、`PI_DEFAULT_MODEL` | 默认 Pi Provider（`@earendil-works/pi-ai` `builtinModels()` 支持全部 30+ 供应商）与模型 ID；对应 API Key 由 `pi-ai` 原生从标准环境变量解析。 |
 | `PI_CUSTOM_BASE_URL`、`PI_CUSTOM_API_KEY` | 可选：通过 `pi-ai` 原生 `createProvider()` 挂载自定义 OpenAI Chat Completions 兼容端点。 |
 | `KAFKA_BROKERS`、`AGENT_TASKS_ENABLED` | 可选：Kafka 步骤消费与 Go 幂等回执开关。 |
 
@@ -42,7 +41,7 @@ curl -fsS http://127.0.0.1:3124/ready
 | --- | --- |
 | `prisma/schema.prisma`、`prisma.config.ts` | PostgreSQL `agent` schema 唯一模型定义与迁移历史。 |
 | `src/main.ts`、`src/app.module.ts` | NestFactory + Fastify 进程入口与纯净根模块。 |
-| `src/common/` | `@Global()` 横切底座：`FastifyAdapter`、`ServiceTokenGuard`、`PiSchemaValidationPipe`、`AgentExceptionFilter`。 |
+| `src/common/` | `@Global()` 横切底座：`FastifyAdapter`（含原生 `x-request-id` 透传）、`ServiceTokenGuard`、`@PiBody()` / `@PiQuery()`、`@RequestAbortSignal()`、`AgentExceptionFilter`。 |
 | `src/core/` | `@Global()` `pi-schema` 类型化配置、`ShutdownService`、`KafkaProbe`。 |
 | `src/prisma/` | `@Global()` `PrismaModule` 与 `@prisma/adapter-pg` `PrismaService`。 |
 | `src/pi/` | `@Global()` Pi Native 核心：`ModelsService`、`PrismaDurableStorage`、`DurableHarnessService`、`CoreGuardExtension`、`ApprovalGateExtension`。 |
@@ -51,7 +50,7 @@ curl -fsS http://127.0.0.1:3124/ready
 | `src/memory/` | Prisma `AgentMemory` 长期记忆、来源撤回与 Pi Durable `MemoryExtension`。 |
 | `src/skills/` | `.agents/skills/`（仅 `metadata.runtime: apelles-agent`）同步至 Prisma 不可变版本表与 `SkillsExtension` 渐进披露。 |
 | `src/mcp/` | 基于 `@earendil-works/pi-mcp` 与 Prisma `AgentMcpServer` 的白名单与 SHA-256 防 Rug-Pull 治理。 |
-| `src/conversations/` | Durable 会话 REST、原生 NestJS `@Sse()` `watch()` 流式订阅、HITL `POST /internal/signals/:taskId` 与 `POST /internal/runs` 兼容入口。 |
+| `src/conversations/` | Durable 会话 REST（含 `admit(tx)` 单事务原子提交、会话详情与运行时 `inspect`）、原生 NestJS `@Sse()` `watch()` 流式订阅、HITL `POST /internal/signals/:taskId` 与 `POST /internal/runs` 兼容入口。 |
 | `src/knowledge/` | `POST /internal/knowledge-runs`：隔离 Durable 会话 + Go 授权 `search`/`read` 回调工具。 |
 | `src/multi-agent/` | Pi Durable 原生 Task-owned `SubagentExtension`（`delegate_subagent`）与 `ResearchVerifyTask` 并行取证/复核状态机。 |
 | `src/tasks/` | Kafka 步骤消费（`pi-schema` 校验）与 Go 租约/回执。 |

@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {readdir, readFile, stat} from 'node:fs/promises';
 import {join, relative, resolve, sep} from 'node:path';
-import {Inject, Injectable, Logger, Optional} from '@nestjs/common';
+import {Inject, Injectable, Logger} from '@nestjs/common';
 import type {OnModuleInit} from '@nestjs/common';
 import {agentConfig} from '../core/config/agent.config.js';
 import type {AgentConfig} from '../core/config/agent.config.js';
@@ -48,10 +48,6 @@ interface SkillAttachmentRecord {
   readonly relativePath: string;
   readonly contentHash: string;
   readonly content: string;
-}
-
-interface InMemorySkillPackage extends LoadedSkill {
-  readonly attachments: Record<string, SkillAttachmentRecord>;
 }
 
 export function sha256Hex(content: string): string {
@@ -199,22 +195,18 @@ async function collectAttachments(
 }
 
 /**
- * Syncs audited `.agents/skills/` packages (`metadata.runtime: apelles-agent`)
- * into Prisma immutable version tables and serves version-pinned progressive disclosure.
+ * Pure Prisma + PostgreSQL Skills service:
+ * Syncs audited `.agents/skills/` packages (`metadata.runtime: apelles-agent`) into
+ * immutable version snapshots and enforces conversation-level SHA-256 pinning.
  */
 @Injectable()
 export class SkillsService implements OnModuleInit {
   private readonly logger = new Logger(SkillsService.name);
-  private readonly fallbackPackages = new Map<string, InMemorySkillPackage>();
 
   constructor(
     @Inject(agentConfig.KEY) private readonly config: AgentConfig,
-    @Optional() private readonly prisma?: PrismaService,
+    private readonly prisma: PrismaService,
   ) {}
-
-  private usePrisma(): PrismaService | undefined {
-    return this.config.storageMode === 'prisma' ? this.prisma : undefined;
-  }
 
   async onModuleInit(): Promise<void> {
     if (this.config.skills) {
@@ -248,7 +240,6 @@ export class SkillsService implements OnModuleInit {
       return report;
     }
 
-    const prisma = this.usePrisma();
     for (const entry of entries) {
       if (!entry.isDirectory()) {
         continue;
@@ -297,86 +288,65 @@ export class SkillsService implements OnModuleInit {
         }),
       );
 
-      if (prisma) {
-        const status = await prisma.$transaction(async (tx) => {
-          await tx.agentSkill.upsert({
-            where: {id: skillId},
-            create: {
-              id: skillId,
-              name: parsed.name,
-              description: parsed.description,
-              enabled: true,
-            },
-            update: {
-              name: parsed.name,
-              description: parsed.description,
-              enabled: true,
-            },
-          });
-          const existingVersion = await tx.agentSkillVersion.findUnique({
-            where: {skillId_contentHash: {skillId, contentHash}},
-            select: {id: true},
-          });
-          if (existingVersion) {
-            await tx.agentSkill.update({
-              where: {id: skillId},
-              data: {currentVersionId: existingVersion.id},
-            });
-            return 'unchanged' as const;
-          }
-          const created = await tx.agentSkillVersion.create({
-            data: {
-              skillId,
-              contentHash,
-              runtimeTag: requiredRuntimeTag,
-              body: parsed.body,
-              tags: parsed.tags,
-              recommendedTools: parsed.recommendedTools,
-              files: {
-                create: attachmentPaths.map((relPath) => {
-                  const file = attachments[relPath];
-                  if (!file) {
-                    throw new Error(`Missing attachment ${relPath}`);
-                  }
-                  return {
-                    relativePath: file.relativePath,
-                    contentHash: file.contentHash,
-                    content: file.content,
-                  };
-                }),
-              },
-            },
-          });
-          await tx.agentSkill.update({
-            where: {id: skillId},
-            data: {currentVersionId: created.id},
-          });
-          return 'synced' as const;
-        });
-        if (status === 'synced') {
-          report.synced.push(skillId);
-        } else {
-          report.unchanged.push(skillId);
-        }
-      } else {
-        const existing = this.fallbackPackages.get(skillId);
-        if (existing?.contentHash === contentHash) {
-          report.unchanged.push(skillId);
-        } else {
-          this.fallbackPackages.set(skillId, {
+      const status = await this.prisma.$transaction(async (tx) => {
+        await tx.agentSkill.upsert({
+          where: {id: skillId},
+          create: {
             id: skillId,
             name: parsed.name,
             description: parsed.description,
-            versionId: `${skillId}@${contentHash.slice(0, 12)}`,
+            enabled: true,
+          },
+          update: {
+            name: parsed.name,
+            description: parsed.description,
+            enabled: true,
+          },
+        });
+        const existingVersion = await tx.agentSkillVersion.findUnique({
+          where: {skillId_contentHash: {skillId, contentHash}},
+          select: {id: true},
+        });
+        if (existingVersion) {
+          await tx.agentSkill.update({
+            where: {id: skillId},
+            data: {currentVersionId: existingVersion.id},
+          });
+          return 'unchanged' as const;
+        }
+        const created = await tx.agentSkillVersion.create({
+          data: {
+            skillId,
             contentHash,
+            runtimeTag: requiredRuntimeTag,
+            body: parsed.body,
             tags: parsed.tags,
             recommendedTools: parsed.recommendedTools,
-            attachmentPaths,
-            body: parsed.body,
-            attachments,
-          });
-          report.synced.push(skillId);
-        }
+            files: {
+              create: attachmentPaths.map((relPath) => {
+                const file = attachments[relPath];
+                if (!file) {
+                  throw new Error(`Missing attachment ${relPath}`);
+                }
+                return {
+                  relativePath: file.relativePath,
+                  contentHash: file.contentHash,
+                  content: file.content,
+                };
+              }),
+            },
+          },
+        });
+        await tx.agentSkill.update({
+          where: {id: skillId},
+          data: {currentVersionId: created.id},
+        });
+        return 'synced' as const;
+      });
+      if (status === 'synced') {
+        report.synced.push(skillId);
+      } else {
+        report.unchanged.push(skillId);
       }
     }
     return report;
@@ -384,106 +354,34 @@ export class SkillsService implements OnModuleInit {
 
   async listCatalog(allowedIds?: readonly string[]): Promise<SkillMetadata[]> {
     const allowed = allowedIds ? new Set(allowedIds) : undefined;
-    const prisma = this.usePrisma();
-    if (prisma) {
-      const skills = await prisma.agentSkill.findMany({
-        where: {
-          enabled: true,
-          currentVersionId: {not: null},
-          ...(allowed ? {id: {in: [...allowed]}} : {}),
-        },
-        orderBy: {id: 'asc'},
-      });
-      const versionIds = skills
-        .map((s) => s.currentVersionId)
-        .filter((v): v is string => v !== null);
-      if (versionIds.length === 0) {
-        return [];
-      }
-      const versions = await prisma.agentSkillVersion.findMany({
-        where: {id: {in: versionIds}},
-        include: {files: {select: {relativePath: true}}},
-      });
-      const byId = new Map(versions.map((v) => [v.id, v]));
-      const result: SkillMetadata[] = [];
-      for (const skill of skills) {
-        const ver = skill.currentVersionId
-          ? byId.get(skill.currentVersionId)
-          : undefined;
-        if (!ver) {
-          continue;
-        }
-        result.push({
-          id: skill.id,
-          name: skill.name,
-          description: skill.description,
-          versionId: ver.id,
-          contentHash: ver.contentHash,
-          tags: [...ver.tags],
-          recommendedTools: [...ver.recommendedTools],
-          attachmentPaths: ver.files.map((f) => f.relativePath).sort(),
-        });
-      }
-      return result;
+    const skills = await this.prisma.agentSkill.findMany({
+      where: {
+        enabled: true,
+        currentVersionId: {not: null},
+        ...(allowed ? {id: {in: [...allowed]}} : {}),
+      },
+      orderBy: {id: 'asc'},
+    });
+    const versionIds = skills
+      .map((s) => s.currentVersionId)
+      .filter((v): v is string => v !== null);
+    if (versionIds.length === 0) {
+      return [];
     }
-
-    return [...this.fallbackPackages.values()]
-      .filter((pkg) => !allowed || allowed.has(pkg.id))
-      .sort((a, b) => a.id.localeCompare(b.id))
-      .map((pkg) => ({
-        id: pkg.id,
-        name: pkg.name,
-        description: pkg.description,
-        versionId: pkg.versionId,
-        contentHash: pkg.contentHash,
-        tags: [...pkg.tags],
-        recommendedTools: [...pkg.recommendedTools],
-        attachmentPaths: [...pkg.attachmentPaths],
-      }));
-  }
-
-  async loadSkill(
-    skillId: string,
-    pinnedVersionId?: string,
-    conversationId?: number,
-  ): Promise<LoadedSkill | undefined> {
-    const prisma = this.usePrisma();
-    if (prisma) {
-      const skill = await prisma.agentSkill.findFirst({
-        where: {id: skillId, enabled: true},
-      });
-      if (!skill) {
-        return undefined;
-      }
-      const targetVersionId = pinnedVersionId ?? skill.currentVersionId;
-      if (!targetVersionId) {
-        return undefined;
-      }
-      const ver = await prisma.agentSkillVersion.findFirst({
-        where: {id: targetVersionId, skillId},
-        include: {files: {select: {relativePath: true}}},
-      });
+    const versions = await this.prisma.agentSkillVersion.findMany({
+      where: {id: {in: versionIds}},
+      include: {files: {select: {relativePath: true}}},
+    });
+    const byId = new Map(versions.map((v) => [v.id, v]));
+    const result: SkillMetadata[] = [];
+    for (const skill of skills) {
+      const ver = skill.currentVersionId
+        ? byId.get(skill.currentVersionId)
+        : undefined;
       if (!ver) {
-        return undefined;
+        continue;
       }
-      if (conversationId !== undefined) {
-        await prisma.agentRunSkillPin.upsert({
-          where: {
-            conversationId_skillId: {
-              conversationId: BigInt(conversationId),
-              skillId,
-            },
-          },
-          create: {
-            conversationId: BigInt(conversationId),
-            skillId,
-            versionId: ver.id,
-            contentHash: ver.contentHash,
-          },
-          update: {},
-        });
-      }
-      return {
+      result.push({
         id: skill.id,
         name: skill.name,
         description: skill.description,
@@ -492,27 +390,60 @@ export class SkillsService implements OnModuleInit {
         tags: [...ver.tags],
         recommendedTools: [...ver.recommendedTools],
         attachmentPaths: ver.files.map((f) => f.relativePath).sort(),
-        body: ver.body,
-      };
+      });
     }
+    return result;
+  }
 
-    const pkg = this.fallbackPackages.get(skillId);
-    if (!pkg) {
+  async loadSkill(
+    skillId: string,
+    pinnedVersionId?: string,
+    conversationId?: number,
+  ): Promise<LoadedSkill | undefined> {
+    const skill = await this.prisma.agentSkill.findFirst({
+      where: {id: skillId, enabled: true},
+    });
+    if (!skill) {
       return undefined;
     }
-    if (pinnedVersionId && pkg.versionId !== pinnedVersionId) {
+    const targetVersionId = pinnedVersionId ?? skill.currentVersionId;
+    if (!targetVersionId) {
       return undefined;
+    }
+    const ver = await this.prisma.agentSkillVersion.findFirst({
+      where: {id: targetVersionId, skillId},
+      include: {files: {select: {relativePath: true}}},
+    });
+    if (!ver) {
+      return undefined;
+    }
+    if (conversationId !== undefined) {
+      await this.prisma.agentRunSkillPin.upsert({
+        where: {
+          conversationId_skillId: {
+            conversationId: BigInt(conversationId),
+            skillId,
+          },
+        },
+        create: {
+          conversationId: BigInt(conversationId),
+          skillId,
+          versionId: ver.id,
+          contentHash: ver.contentHash,
+        },
+        update: {},
+      });
     }
     return {
-      id: pkg.id,
-      name: pkg.name,
-      description: pkg.description,
-      versionId: pkg.versionId,
-      contentHash: pkg.contentHash,
-      tags: [...pkg.tags],
-      recommendedTools: [...pkg.recommendedTools],
-      attachmentPaths: [...pkg.attachmentPaths],
-      body: pkg.body,
+      id: skill.id,
+      name: skill.name,
+      description: skill.description,
+      versionId: ver.id,
+      contentHash: ver.contentHash,
+      tags: [...ver.tags],
+      recommendedTools: [...ver.recommendedTools],
+      attachmentPaths: ver.files.map((f) => f.relativePath).sort(),
+      body: ver.body,
     };
   }
 
@@ -524,30 +455,20 @@ export class SkillsService implements OnModuleInit {
     if (!isSafeRelativeSkillPath(relativePath)) {
       throw new Error('非法的 Skill 附件路径');
     }
-    const prisma = this.usePrisma();
-    if (prisma) {
-      let versionId = pinnedVersionId;
-      if (!versionId) {
-        const skill = await prisma.agentSkill.findFirst({
-          where: {id: skillId, enabled: true},
-          select: {currentVersionId: true},
-        });
-        versionId = skill?.currentVersionId ?? undefined;
-      }
-      if (!versionId) {
-        return undefined;
-      }
-      const file = await prisma.agentSkillFile.findUnique({
-        where: {versionId_relativePath: {versionId, relativePath}},
+    let versionId = pinnedVersionId;
+    if (!versionId) {
+      const skill = await this.prisma.agentSkill.findFirst({
+        where: {id: skillId, enabled: true},
+        select: {currentVersionId: true},
       });
-      if (!file) {
-        return undefined;
-      }
-      return {content: file.content, contentHash: file.contentHash};
+      versionId = skill?.currentVersionId ?? undefined;
     }
-
-    const pkg = this.fallbackPackages.get(skillId);
-    const file = pkg?.attachments[relativePath];
+    if (!versionId) {
+      return undefined;
+    }
+    const file = await this.prisma.agentSkillFile.findUnique({
+      where: {versionId_relativePath: {versionId, relativePath}},
+    });
     if (!file) {
       return undefined;
     }

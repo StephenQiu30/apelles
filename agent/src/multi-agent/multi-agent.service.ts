@@ -11,10 +11,7 @@ import {
   toChordContext,
 } from '../pi/durable-harness.service.js';
 import {ModelsService} from '../pi/models.service.js';
-import {
-  createResearchVerifyExtension,
-  ResearchVerifyTask,
-} from './research-verify.task.js';
+import {createResearchVerifyExtension} from './research-verify.task.js';
 import type {
   ResearchBranchSummary,
   ResearchVerifyTaskResult,
@@ -52,7 +49,9 @@ export interface MultiAgentRunOutcome {
 @Injectable()
 export class MultiAgentService implements OnModuleInit {
   private readonly subagentExtension = createSubagentExtension();
-  private readonly researchVerifyExtension = createResearchVerifyExtension();
+  private readonly researchVerify = createResearchVerifyExtension([
+    this.subagentExtension,
+  ]);
 
   constructor(
     @Inject(agentConfig.KEY) private readonly config: AgentConfig,
@@ -63,7 +62,7 @@ export class MultiAgentService implements OnModuleInit {
 
   onModuleInit(): void {
     this.harnessService.installExtension(this.subagentExtension);
-    this.harnessService.installExtension(this.researchVerifyExtension);
+    this.harnessService.installExtension(this.researchVerify.extension);
   }
 
   async run(
@@ -100,7 +99,7 @@ export class MultiAgentService implements OnModuleInit {
       const taskId = await conversation.commit(
         (tx) =>
           tx.createTask(
-            ResearchVerifyTask,
+            this.researchVerify.researchVerifyTask,
             {
               question: request.prompt,
               subQuestions: [...(request.subQuestions ?? [])],

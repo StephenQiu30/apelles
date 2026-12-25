@@ -1,17 +1,15 @@
 import {
-  Body,
   Controller,
   HttpCode,
   HttpStatus,
   Post,
-  Res,
   UseGuards,
 } from '@nestjs/common';
 import {arr, bool, int, obj, oneOf, opt, str} from '@earendil-works/pi-schema';
 import type {Static} from '@earendil-works/pi-schema';
-import type {FastifyReply} from 'fastify';
+import {PiBody} from '../common/decorators/pi-schema.decorator.js';
+import {RequestAbortSignal} from '../common/decorators/request-abort-signal.decorator.js';
 import {ServiceTokenGuard} from '../common/guards/service-token.guard.js';
-import {PiSchemaValidationPipe} from '../common/pipes/pi-schema.pipe.js';
 import {MultiAgentService} from './multi-agent.service.js';
 
 const multiAgentRequestSchema = obj({
@@ -30,33 +28,23 @@ export class MultiAgentController {
 
   @Post('runs')
   @HttpCode(HttpStatus.OK)
-  async run(
-    @Body(new PiSchemaValidationPipe(multiAgentRequestSchema))
+  run(
+    @PiBody(multiAgentRequestSchema)
     body: Static<typeof multiAgentRequestSchema>,
-    @Res({passthrough: true}) reply: FastifyReply,
+    @RequestAbortSignal() signal: AbortSignal,
   ) {
-    const disconnected = new AbortController();
-    const onClose = () => disconnected.abort();
-    reply.raw.once('close', onClose);
-    if (reply.raw.destroyed) {
-      disconnected.abort();
-    }
-    try {
-      return await this.multiAgent.run(
-        {
-          mode: body.mode ?? 'research_verify',
-          prompt: body.prompt.trim(),
-          ...(body.subQuestions ? {subQuestions: body.subQuestions} : {}),
-          ...(body.requireVerification !== undefined
-            ? {requireVerification: body.requireVerification}
-            : {}),
-          ...(body.maxTurns !== undefined ? {maxTurns: body.maxTurns} : {}),
-          ...(body.timeoutMs !== undefined ? {timeoutMs: body.timeoutMs} : {}),
-        },
-        disconnected.signal,
-      );
-    } finally {
-      reply.raw.off('close', onClose);
-    }
+    return this.multiAgent.run(
+      {
+        mode: body.mode ?? 'research_verify',
+        prompt: body.prompt.trim(),
+        ...(body.subQuestions ? {subQuestions: body.subQuestions} : {}),
+        ...(body.requireVerification !== undefined
+          ? {requireVerification: body.requireVerification}
+          : {}),
+        ...(body.maxTurns !== undefined ? {maxTurns: body.maxTurns} : {}),
+        ...(body.timeoutMs !== undefined ? {timeoutMs: body.timeoutMs} : {}),
+      },
+      signal,
+    );
   }
 }

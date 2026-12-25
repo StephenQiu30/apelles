@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Get,
   HttpCode,
@@ -9,8 +8,8 @@ import {
 } from '@nestjs/common';
 import {arr, obj, opt, str} from '@earendil-works/pi-schema';
 import type {Static} from '@earendil-works/pi-schema';
+import {PiBody} from '../common/decorators/pi-schema.decorator.js';
 import {ServiceTokenGuard} from '../common/guards/service-token.guard.js';
-import {PiSchemaValidationPipe} from '../common/pipes/pi-schema.pipe.js';
 import {SkillsService} from './skills.service.js';
 
 const syncSkillsBodySchema = obj({
@@ -32,8 +31,7 @@ export class SkillsController {
   @Post('sync')
   @HttpCode(HttpStatus.OK)
   sync(
-    @Body(new PiSchemaValidationPipe(syncSkillsBodySchema))
-    body: Static<typeof syncSkillsBodySchema>,
+    @PiBody(syncSkillsBodySchema) body: Static<typeof syncSkillsBodySchema>,
   ) {
     return this.skills.syncFromDirectory(body.dir, body.enabledIds);
   }
