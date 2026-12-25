@@ -1,26 +1,20 @@
 import {setTimeout as delay} from 'node:timers/promises';
 import {Inject, Injectable, Logger} from '@nestjs/common';
 import type {OnModuleDestroy, OnModuleInit} from '@nestjs/common';
+import {ConversationsService} from '../conversations/conversations.service.js';
 import {agentConfig} from '../core/config/agent.config.js';
 import type {AgentConfig} from '../core/config/agent.config.js';
-import {RunsService} from '../runs/runs.service.js';
 import {consumeSteps} from './step.consumer.js';
 import type {StepDispatch} from './step.schema.js';
-import {TaskApi, TaskApiError} from './task_api.client.js';
-import type {StepReceipt} from './task_api.client.js';
+import {TaskApi, TaskApiError} from './task-api.client.js';
+import type {ClaimResponse, StepReceipt} from './task-api.client.js';
 
 const receiptWindowMs = 6000;
 const conflictRetryDelayMs = 1500;
 const maxConflictRetries = 3;
 
 export interface StepTaskClient {
-  claim(
-    step: StepDispatch,
-    signal: AbortSignal,
-  ): Promise<
-    | {status: 'settled'}
-    | {status: 'execute'; token: string; prompt: string; leaseMs: number}
-  >;
+  claim(step: StepDispatch, signal: AbortSignal): Promise<ClaimResponse>;
   complete(
     step: StepDispatch,
     token: string,
@@ -31,12 +25,16 @@ export interface StepTaskClient {
 
 export async function processDispatchedStep(
   api: StepTaskClient,
-  runPrompt: (prompt: string, signal: AbortSignal) => Promise<string>,
+  runPrompt: (
+    prompt: string,
+    requestId: string,
+    signal: AbortSignal,
+  ) => Promise<string>,
   step: StepDispatch,
   signal: AbortSignal,
 ): Promise<void> {
   const startedAt = performance.now();
-  let claim: Awaited<ReturnType<StepTaskClient['claim']>> | undefined;
+  let claim: ClaimResponse | undefined;
   for (let attempt = 0; attempt <= maxConflictRetries; attempt++) {
     try {
       claim = await api.claim(step, signal);
@@ -70,6 +68,7 @@ export async function processDispatchedStep(
     }
     const result = await runPrompt(
       claim.prompt,
+      `kafka:${step.runId}:${step.stepId}`,
       AbortSignal.any([signal, AbortSignal.timeout(runWindow)]),
     );
     if (Array.from(result).length > 16384) {
@@ -100,7 +99,7 @@ export class StepWorker implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     @Inject(agentConfig.KEY) private readonly config: AgentConfig,
-    private readonly runs: RunsService,
+    private readonly conversations: ConversationsService,
   ) {}
 
   onModuleInit(): void {
@@ -124,7 +123,13 @@ export class StepWorker implements OnModuleInit, OnModuleDestroy {
           (step, stepSignal) =>
             processDispatchedStep(
               api,
-              (prompt, runSignal) => this.runs.runText(prompt, runSignal),
+              async (prompt, requestId, runSignal) => {
+                const outcome = await this.conversations.runSync(
+                  {prompt, requestId},
+                  runSignal,
+                );
+                return outcome.text;
+              },
               step,
               stepSignal,
             ),

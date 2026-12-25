@@ -2,7 +2,6 @@ import {Global, Module} from '@nestjs/common';
 import {ConfigModule} from '@nestjs/config';
 import {agentConfig} from './config/agent.config.js';
 import {ShutdownService} from './lifecycle/shutdown.service.js';
-import {ModelGatewayService} from './llm/model_gateway.service.js';
 import {KafkaProbe} from './messaging/kafka.probe.js';
 
 @Global()
@@ -13,7 +12,7 @@ import {KafkaProbe} from './messaging/kafka.probe.js';
       load: [agentConfig],
     }),
   ],
-  providers: [KafkaProbe, ShutdownService, ModelGatewayService],
-  exports: [ConfigModule, KafkaProbe, ShutdownService, ModelGatewayService],
+  providers: [KafkaProbe, ShutdownService],
+  exports: [ConfigModule, KafkaProbe, ShutdownService],
 })
 export class CoreModule {}

@@ -1,0 +1,340 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["agent"]
+}
+
+// ============================================================================
+// A. Pi Durable Native Storage Tables (@earendil-works/pi-durable Storage)
+// ============================================================================
+
+enum DurableRecordType {
+  conversation
+  entry
+  task
+  submission
+  document
+
+  @@schema("agent")
+}
+
+enum DurableTaskStatus {
+  pending
+  running
+  waiting
+  sleeping
+  completing
+  terminal
+
+  @@schema("agent")
+}
+
+enum DurableSubmissionStatus {
+  queued
+  placed
+  done
+  unanswered
+
+  @@schema("agent")
+}
+
+enum DurableDocScopeKind {
+  session
+  conversation
+  task
+
+  @@schema("agent")
+}
+
+enum DurableDocRevisionKind {
+  base
+  delta
+
+  @@schema("agent")
+}
+
+/// Singleton row allocating global monotonic IDs (nextId) and commit sequence numbers (nextSeq).
+model DurableMetadata {
+  singleton Int    @id @default(1)
+  nextId    BigInt @default(2) @map("next_id")
+  nextSeq   BigInt @default(1) @map("next_seq")
+
+  @@map("durable_metadata")
+  @@schema("agent")
+}
+
+/// Global ID uniqueness registry across conversation, entry, task, submission, and document records.
+model DurableRecordId {
+  id         BigInt            @id
+  recordType DurableRecordType @map("record_type")
+
+  @@map("durable_record_ids")
+  @@schema("agent")
+}
+
+/// Pi Durable conversations (root, standalone, forks, and task-owned subagent conversations).
+model DurableConversation {
+  id                  BigInt  @id
+  ownerConversationId BigInt? @map("owner_conversation_id")
+  ownerTaskId         BigInt? @map("owner_task_id")
+  record              String
+
+  meta AgentConversationMeta?
+
+  @@index([ownerConversationId, id], map: "durable_conversations_owner_conv_idx")
+  @@index([ownerTaskId, id], map: "durable_conversations_owner_task_idx")
+  @@map("durable_conversations")
+  @@schema("agent")
+}
+
+/// Immutable transcript entries (pi.user, pi.assistant, pi.tool-result, pi.system, pi.compaction, pi.reset).
+model DurableEntry {
+  id             BigInt  @id
+  conversationId BigInt  @map("conversation_id")
+  head           BigInt?
+  commitSeq      BigInt  @map("commit_seq")
+  record         String
+
+  @@index([conversationId, id(sort: Desc)], map: "durable_entries_conv_id_desc_idx")
+  @@index([conversationId, head, id(sort: Desc)], map: "durable_entries_conv_head_idx")
+  @@map("durable_entries")
+  @@schema("agent")
+}
+
+/// Durable task state machine records (pi.generation, pi.tool, pi.compaction, custom tasks).
+model DurableTask {
+  id             BigInt            @id
+  conversationId BigInt            @map("conversation_id")
+  kind           String
+  status         DurableTaskStatus
+  abortRequested Boolean           @default(false) @map("abort_requested")
+  background     Boolean           @default(false)
+  record         String
+
+  @@index([status, id], map: "durable_tasks_status_idx")
+  @@index([conversationId, id], map: "durable_tasks_conv_idx")
+  @@index([kind, id], map: "durable_tasks_kind_idx")
+  @@index([abortRequested, id], map: "durable_tasks_abort_idx")
+  @@index([background, id], map: "durable_tasks_bg_idx")
+  @@map("durable_tasks")
+  @@schema("agent")
+}
+
+/// Durable submission queue and per-conversation requestId deduplication table.
+model DurableSubmission {
+  id             BigInt                  @id
+  conversationId BigInt                  @map("conversation_id")
+  requestId      String?                 @map("request_id")
+  status         DurableSubmissionStatus
+  record         String
+
+  @@index([conversationId, requestId], map: "durable_submissions_req_idx")
+  @@index([conversationId, id], map: "durable_submissions_conv_idx")
+  @@index([status, id], map: "durable_submissions_status_idx")
+  @@map("durable_submissions")
+  @@schema("agent")
+}
+
+/// Pi Durable typed document incarnations (pi.agent, pi.provider, pi.live, pi.inbox, pi.usage, custom docs).
+model DurableDocument {
+  id        BigInt              @id
+  kind      String
+  family    Boolean
+  keyValue  String              @map("key_value")
+  scopeKind DurableDocScopeKind @map("scope_kind")
+  ownerId   BigInt              @map("owner_id")
+  createdAt BigInt              @map("created_at")
+  retiredAt BigInt?             @map("retired_at")
+  record    String
+
+  revisions DurableDocumentRevision[]
+
+  @@index([kind, scopeKind, ownerId, family, keyValue, createdAt(sort: Desc), retiredAt], map: "durable_docs_address_idx")
+  @@index([scopeKind, ownerId, id], map: "durable_docs_scope_idx")
+  @@index([scopeKind, ownerId, kind, id], map: "durable_docs_scope_kind_idx")
+  @@map("durable_documents")
+  @@schema("agent")
+}
+
+/// Base snapshots and Chord delta revisions per document incarnation.
+model DurableDocumentRevision {
+  documentId BigInt                 @map("document_id")
+  seq        BigInt
+  kind       DurableDocRevisionKind
+  version    Int
+  content    String
+
+  document DurableDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@id([documentId, seq])
+  @@index([documentId, kind, seq(sort: Desc)], map: "durable_doc_revisions_kind_idx")
+  @@map("durable_document_revisions")
+  @@schema("agent")
+}
+
+// ============================================================================
+// B. Agent Domain Tables (Conversation Meta, Memory, Skills, MCP Governance)
+// ============================================================================
+
+enum MemoryScope {
+  user
+  workspace
+
+  @@schema("agent")
+}
+
+enum MemoryKind {
+  preference
+  fact
+  decision
+  constraint
+
+  @@schema("agent")
+}
+
+enum MemoryStatus {
+  active
+  superseded
+  revoked
+  deleted
+
+  @@schema("agent")
+}
+
+enum McpTransportKind {
+  streamable_http
+  stdio
+
+  @@schema("agent")
+}
+
+/// Maps workspace/user/sessionKey identity to a Pi Durable conversation ID.
+model AgentConversationMeta {
+  conversationId BigInt   @id @map("conversation_id")
+  workspaceId    String   @map("workspace_id") @db.VarChar(128)
+  userId         String   @map("user_id") @db.VarChar(64)
+  sessionKey     String   @map("session_key") @db.VarChar(128)
+  role           String   @default("assistant") @db.VarChar(64)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  conversation DurableConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId, sessionKey], map: "agent_conv_meta_scope_key_uq")
+  @@index([workspaceId, userId, updatedAt(sort: Desc)], map: "agent_conv_meta_lookup_idx")
+  @@map("agent_conversation_meta")
+  @@schema("agent")
+}
+
+/// Cross-session long-term semantic memory scoped to workspace and user.
+model AgentMemory {
+  id             String       @id @default(uuid()) @db.Uuid
+  workspaceId    String       @map("workspace_id") @db.VarChar(128)
+  userId         String       @map("user_id") @db.VarChar(64)
+  scope          MemoryScope
+  kind           MemoryKind
+  summary        String       @db.VarChar(2000)
+  tags           String[]     @default([])
+  sourceRunId    String       @default("") @map("source_run_id") @db.VarChar(128)
+  sourceRefs     Json         @default("[]") @map("source_refs") @db.JsonB
+  importance     Int          @default(3) @db.SmallInt
+  status         MemoryStatus @default(active)
+  expiresAt      DateTime?    @map("expires_at") @db.Timestamptz()
+  lastRecalledAt DateTime?    @map("last_recalled_at") @db.Timestamptz()
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@index([workspaceId, userId, status, updatedAt(sort: Desc)], map: "agent_memories_user_idx")
+  @@index([workspaceId, scope, status, importance(sort: Desc), updatedAt(sort: Desc)], map: "agent_memories_workspace_idx")
+  @@map("agent_memories")
+  @@schema("agent")
+}
+
+/// Audited runtime skills synced from .agents/skills/ (metadata.runtime: apelles-agent).
+model AgentSkill {
+  id               String   @id @db.VarChar(64)
+  name             String   @db.VarChar(128)
+  description      String   @db.VarChar(512)
+  enabled          Boolean  @default(false)
+  currentVersionId String?  @map("current_version_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  versions AgentSkillVersion[]
+  pins     AgentRunSkillPin[]
+
+  @@map("agent_skills")
+  @@schema("agent")
+}
+
+/// Immutable skill version snapshots keyed by SHA-256 content digest.
+model AgentSkillVersion {
+  id               String   @id @default(uuid()) @db.Uuid
+  skillId          String   @map("skill_id") @db.VarChar(64)
+  contentHash      String   @map("content_hash") @db.Char(64)
+  runtimeTag       String   @default("apelles-agent") @map("runtime_tag") @db.VarChar(64)
+  body             String
+  tags             String[] @default([])
+  recommendedTools String[] @default([]) @map("recommended_tools")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  skill AgentSkill        @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  files AgentSkillFile[]
+  pins  AgentRunSkillPin[]
+
+  @@unique([skillId, contentHash], map: "agent_skill_versions_hash_uq")
+  @@map("agent_skill_versions")
+  @@schema("agent")
+}
+
+/// On-demand attachment files belonging to a specific skill version.
+model AgentSkillFile {
+  versionId    String @map("version_id") @db.Uuid
+  relativePath String @map("relative_path") @db.VarChar(256)
+  contentHash  String @map("content_hash") @db.Char(64)
+  content      String
+
+  version AgentSkillVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@id([versionId, relativePath])
+  @@map("agent_skill_files")
+  @@schema("agent")
+}
+
+/// Conversation-level skill version pinning audit records.
+model AgentRunSkillPin {
+  conversationId BigInt   @map("conversation_id")
+  skillId        String   @map("skill_id") @db.VarChar(64)
+  versionId      String   @map("version_id") @db.Uuid
+  contentHash    String   @map("content_hash") @db.Char(64)
+  pinnedAt       DateTime @default(now()) @map("pinned_at") @db.Timestamptz()
+
+  skill   AgentSkill        @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  version AgentSkillVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+
+  @@id([conversationId, skillId])
+  @@map("agent_run_skill_pins")
+  @@schema("agent")
+}
+
+/// Governed external MCP server registry with allowlist and schema hash pins.
+model AgentMcpServer {
+  id                 String           @id @db.VarChar(64)
+  transport          McpTransportKind
+  endpoint           String           @db.VarChar(1024)
+  enabled            Boolean          @default(false)
+  allowedTools       String[]         @default([]) @map("allowed_tools")
+  pinnedSchemaHashes Json             @default("{}") @map("pinned_schema_hashes") @db.JsonB
+  defaultRiskLevel   String           @default("write_reversible") @map("default_risk_level") @db.VarChar(32)
+  requiresApproval   Boolean          @default(true) @map("requires_approval")
+  timeoutMs          Int              @default(15000) @map("timeout_ms")
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@map("agent_mcp_servers")
+  @@schema("agent")
+}

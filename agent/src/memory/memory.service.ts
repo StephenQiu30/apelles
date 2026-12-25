@@ -1,202 +1,369 @@
-import {Inject, Injectable} from '@nestjs/common';
-import type {SkillMetadata} from '../capabilities/skills/types.js';
-import {assembleContext, compactShortTermTurns} from './context_manager.js';
-import type {AssembledContext} from './context_manager.js';
+import {randomUUID} from 'node:crypto';
+import {Inject, Injectable, NotFoundException, Optional} from '@nestjs/common';
+import {agentConfig} from '../core/config/agent.config.js';
+import type {AgentConfig} from '../core/config/agent.config.js';
 import type {
-  LongTermMemoryRecord,
-  MemoryScopeContext,
-  MemorySourceRef,
-  MemoryStorePort,
-  RecallLongTermMemoryInput,
-  SaveLongTermMemoryInput,
-  SessionCheckpoint,
-  ShortTermContext,
-  WorkingMemoryState,
-} from './types.js';
+  MemoryKind,
+  MemoryScope,
+  MemoryStatus,
+  Prisma,
+} from '../generated/prisma/client.js';
+import {PrismaService} from '../prisma/prisma.service.js';
 
-export const MEMORY_STORE = Symbol('MEMORY_STORE');
-const checkpointTurnThreshold = 12;
-
-export interface PreparedMemoryContext extends AssembledContext {
-  longTermMemories: LongTermMemoryRecord[];
-  shortTerm?: ShortTermContext;
+export interface MemorySourceRef {
+  readonly sourceId: string;
+  readonly versionId: string;
 }
 
+export interface LongTermMemoryRecord {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly userId: string;
+  readonly scope: MemoryScope;
+  readonly kind: MemoryKind;
+  readonly summary: string;
+  readonly tags: string[];
+  readonly sourceRunId: string;
+  readonly sourceRefs: MemorySourceRef[];
+  readonly importance: number;
+  readonly status: MemoryStatus;
+  readonly expiresAt?: string;
+  readonly lastRecalledAt?: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface SaveMemoryInput {
+  readonly workspaceId: string;
+  readonly userId: string;
+  readonly scope?: MemoryScope;
+  readonly kind: MemoryKind;
+  readonly summary: string;
+  readonly tags?: readonly string[];
+  readonly sourceRunId?: string;
+  readonly sourceRefs?: readonly MemorySourceRef[];
+  readonly importance?: number;
+  readonly expiresAt?: string;
+}
+
+export interface RecallMemoryInput {
+  readonly workspaceId: string;
+  readonly userId: string;
+  readonly query?: string;
+  readonly kind?: MemoryKind;
+  readonly includeWorkspace?: boolean;
+  readonly revokedSourceRefs?: readonly MemorySourceRef[];
+  readonly limit?: number;
+}
+
+function parseSourceRefs(raw: unknown): MemorySourceRef[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const refs: MemorySourceRef[] = [];
+  for (const item of raw) {
+    if (
+      typeof item === 'object' &&
+      item !== null &&
+      'sourceId' in item &&
+      typeof item.sourceId === 'string'
+    ) {
+      const versionId =
+        'versionId' in item && typeof item.versionId === 'string'
+          ? item.versionId
+          : '';
+      refs.push({sourceId: item.sourceId, versionId});
+    }
+  }
+  return refs;
+}
+
+export function referencesRevokedSource(
+  refs: readonly MemorySourceRef[],
+  revoked: readonly MemorySourceRef[] | undefined,
+): boolean {
+  if (!revoked || revoked.length === 0 || refs.length === 0) {
+    return false;
+  }
+  return refs.some((ref) =>
+    revoked.some(
+      (rev) =>
+        rev.sourceId === ref.sourceId &&
+        (rev.versionId === '' || rev.versionId === ref.versionId),
+    ),
+  );
+}
+
+function scoreRecord(record: LongTermMemoryRecord, query?: string): number {
+  const recencyBonus = Math.max(
+    0,
+    10 -
+      (Date.now() - Date.parse(record.updatedAt)) / (1000 * 60 * 60 * 24 * 7),
+  );
+  let score = record.importance * 10 + recencyBonus;
+  if (query && query.trim().length > 0) {
+    const terms = query
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((t) => t.length > 0);
+    const haystack = `${record.summary} ${record.tags.join(' ')}`.toLowerCase();
+    for (const term of terms) {
+      if (haystack.includes(term)) {
+        score += 25;
+      }
+    }
+  }
+  return score;
+}
+
+/**
+ * Prisma-backed long-term semantic memory service (with pure in-memory fallback
+ * exclusively when `AGENT_STORAGE_MODE=memory` in isolated unit tests).
+ */
 @Injectable()
 export class MemoryService {
-  constructor(@Inject(MEMORY_STORE) private readonly store: MemoryStorePort) {}
+  private readonly fallbackRecords = new Map<string, LongTermMemoryRecord>();
 
-  getStore(): MemoryStorePort {
-    return this.store;
+  constructor(
+    @Inject(agentConfig.KEY) private readonly config: AgentConfig,
+    @Optional() private readonly prisma?: PrismaService,
+  ) {}
+
+  private usePrisma(): PrismaService | undefined {
+    return this.config.storageMode === 'prisma' ? this.prisma : undefined;
   }
 
-  saveMemory(
-    input: SaveLongTermMemoryInput,
-    signal?: AbortSignal,
-  ): Promise<LongTermMemoryRecord> {
-    return this.store.saveMemory(input, signal);
+  async saveMemory(input: SaveMemoryInput): Promise<LongTermMemoryRecord> {
+    const scope: MemoryScope = input.scope ?? 'user';
+    const importance = Math.min(5, Math.max(1, input.importance ?? 3));
+    const tags = [...(input.tags ?? [])];
+    const sourceRefs = [...(input.sourceRefs ?? [])];
+    const prisma = this.usePrisma();
+
+    if (prisma) {
+      const row = await prisma.agentMemory.create({
+        data: {
+          workspaceId: input.workspaceId,
+          userId: input.userId,
+          scope,
+          kind: input.kind,
+          summary: input.summary.trim(),
+          tags,
+          sourceRunId: input.sourceRunId ?? '',
+          sourceRefs: sourceRefs as unknown as Prisma.InputJsonValue,
+          importance,
+          status: 'active',
+          expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
+        },
+      });
+      return this.toRecord(row);
+    }
+
+    const now = new Date().toISOString();
+    const record: LongTermMemoryRecord = {
+      id: randomUUID(),
+      workspaceId: input.workspaceId,
+      userId: input.userId,
+      scope,
+      kind: input.kind,
+      summary: input.summary.trim(),
+      tags,
+      sourceRunId: input.sourceRunId ?? '',
+      sourceRefs,
+      importance,
+      status: 'active',
+      ...(input.expiresAt ? {expiresAt: input.expiresAt} : {}),
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.fallbackRecords.set(record.id, record);
+    return record;
   }
 
-  recallMemories(
-    input: RecallLongTermMemoryInput,
-    signal?: AbortSignal,
+  async recallMemories(
+    input: RecallMemoryInput,
   ): Promise<LongTermMemoryRecord[]> {
-    return this.store.recallMemories(input, signal);
+    const limit = Math.min(32, Math.max(1, input.limit ?? 8));
+    const includeWorkspace = input.includeWorkspace ?? true;
+    const now = new Date();
+    const prisma = this.usePrisma();
+
+    let candidates: LongTermMemoryRecord[];
+    if (prisma) {
+      const rows = await prisma.agentMemory.findMany({
+        where: {
+          workspaceId: input.workspaceId,
+          status: 'active',
+          ...(input.kind ? {kind: input.kind} : {}),
+          OR: includeWorkspace
+            ? [{scope: 'user', userId: input.userId}, {scope: 'workspace'}]
+            : [{scope: 'user', userId: input.userId}],
+          AND: [
+            {
+              OR: [{expiresAt: null}, {expiresAt: {gt: now}}],
+            },
+          ],
+        },
+        orderBy: [{importance: 'desc'}, {updatedAt: 'desc'}],
+        take: Math.max(limit * 4, 32),
+      });
+      candidates = rows.map((row) => this.toRecord(row));
+    } else {
+      candidates = [...this.fallbackRecords.values()].filter((rec) => {
+        if (rec.workspaceId !== input.workspaceId || rec.status !== 'active') {
+          return false;
+        }
+        if (rec.scope === 'user' && rec.userId !== input.userId) {
+          return false;
+        }
+        if (rec.scope === 'workspace' && !includeWorkspace) {
+          return false;
+        }
+        if (input.kind && rec.kind !== input.kind) {
+          return false;
+        }
+        if (rec.expiresAt && Date.parse(rec.expiresAt) <= now.getTime()) {
+          return false;
+        }
+        return true;
+      });
+    }
+
+    const filtered = candidates.filter(
+      (rec) =>
+        !referencesRevokedSource(rec.sourceRefs, input.revokedSourceRefs),
+    );
+    const ranked = filtered
+      .sort((a, b) => scoreRecord(b, input.query) - scoreRecord(a, input.query))
+      .slice(0, limit);
+
+    if (prisma && ranked.length > 0) {
+      await prisma.agentMemory.updateMany({
+        where: {id: {in: ranked.map((r) => r.id)}},
+        data: {lastRecalledAt: now},
+      });
+    }
+    return ranked;
   }
 
-  forgetMemory(
+  async forgetMemory(
     workspaceId: string,
     userId: string,
     memoryId: string,
-    signal?: AbortSignal,
   ): Promise<void> {
-    return this.store.forgetMemory(workspaceId, userId, memoryId, signal);
+    const prisma = this.usePrisma();
+    if (prisma) {
+      const result = await prisma.agentMemory.updateMany({
+        where: {
+          id: memoryId,
+          workspaceId,
+          userId,
+          status: {not: 'deleted'},
+        },
+        data: {status: 'deleted'},
+      });
+      if (result.count === 0) {
+        throw new NotFoundException({error: '未找到可删除的长期记忆'});
+      }
+      return;
+    }
+
+    const existing = this.fallbackRecords.get(memoryId);
+    if (
+      !existing ||
+      existing.workspaceId !== workspaceId ||
+      existing.userId !== userId ||
+      existing.status === 'deleted'
+    ) {
+      throw new NotFoundException({error: '未找到可删除的长期记忆'});
+    }
+    this.fallbackRecords.set(memoryId, {
+      ...existing,
+      status: 'deleted',
+      updatedAt: new Date().toISOString(),
+    });
   }
 
-  revokeBySource(
+  async revokeBySource(
     workspaceId: string,
     ref: MemorySourceRef,
-    signal?: AbortSignal,
   ): Promise<number> {
-    return this.store.revokeBySource(workspaceId, ref, signal);
+    const prisma = this.usePrisma();
+    if (prisma) {
+      const rows = await prisma.agentMemory.findMany({
+        where: {workspaceId, status: 'active'},
+        select: {id: true, sourceRefs: true},
+      });
+      const matchingIds = rows
+        .filter((row) =>
+          referencesRevokedSource(parseSourceRefs(row.sourceRefs), [ref]),
+        )
+        .map((row) => row.id);
+      if (matchingIds.length === 0) {
+        return 0;
+      }
+      const res = await prisma.agentMemory.updateMany({
+        where: {id: {in: matchingIds}},
+        data: {status: 'revoked'},
+      });
+      return res.count;
+    }
+
+    let revokedCount = 0;
+    const now = new Date().toISOString();
+    for (const [id, rec] of this.fallbackRecords.entries()) {
+      if (
+        rec.workspaceId === workspaceId &&
+        rec.status === 'active' &&
+        referencesRevokedSource(rec.sourceRefs, [ref])
+      ) {
+        this.fallbackRecords.set(id, {
+          ...rec,
+          status: 'revoked',
+          updatedAt: now,
+        });
+        revokedCount += 1;
+      }
+    }
+    return revokedCount;
   }
 
-  getShortTermContext(
-    workspaceId: string,
-    userId: string,
-    sessionId: string,
-    limit?: number,
-    revokedSourceRefs?: MemorySourceRef[],
-    signal?: AbortSignal,
-  ): Promise<ShortTermContext> {
-    return this.store.getShortTermContext(
-      workspaceId,
-      userId,
-      sessionId,
-      limit,
-      revokedSourceRefs,
-      signal,
-    );
-  }
-
-  async prepareRunContext(
-    baseSystemPrompt: string,
-    scope: MemoryScopeContext,
-    query: string,
-    options: {
-      workingMemory?: WorkingMemoryState;
-      skillCatalog?: readonly SkillMetadata[];
-      recommendedSkills?: readonly string[];
-    } = {},
-    signal?: AbortSignal,
-  ): Promise<PreparedMemoryContext> {
-    const [longTermMemories, shortTerm] = await Promise.all([
-      this.store.recallMemories(
-        {
-          workspaceId: scope.workspaceId,
-          userId: scope.userId,
-          query,
-          ...(scope.revokedSourceRefs
-            ? {revokedSourceRefs: scope.revokedSourceRefs}
-            : {}),
-          includeWorkspace: true,
-          limit: 8,
-        },
-        signal,
-      ),
-      scope.sessionId
-        ? this.store.getShortTermContext(
-            scope.workspaceId,
-            scope.userId,
-            scope.sessionId,
-            20,
-            scope.revokedSourceRefs,
-            signal,
-          )
-        : Promise.resolve(undefined),
-    ]);
-
-    const assembled = assembleContext({
-      baseSystemPrompt,
-      ...(options.skillCatalog ? {skillCatalog: options.skillCatalog} : {}),
-      ...(options.recommendedSkills
-        ? {recommendedSkills: options.recommendedSkills}
-        : {}),
-      ...(options.workingMemory ? {workingMemory: options.workingMemory} : {}),
-      longTermMemories,
-      ...(shortTerm ? {shortTerm} : {}),
-    });
-
+  private toRecord(row: {
+    id: string;
+    workspaceId: string;
+    userId: string;
+    scope: MemoryScope;
+    kind: MemoryKind;
+    summary: string;
+    tags: string[];
+    sourceRunId: string;
+    sourceRefs: unknown;
+    importance: number;
+    status: MemoryStatus;
+    expiresAt: Date | null;
+    lastRecalledAt: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+  }): LongTermMemoryRecord {
     return {
-      ...assembled,
-      longTermMemories,
-      ...(shortTerm ? {shortTerm} : {}),
+      id: row.id,
+      workspaceId: row.workspaceId,
+      userId: row.userId,
+      scope: row.scope,
+      kind: row.kind,
+      summary: row.summary,
+      tags: [...row.tags],
+      sourceRunId: row.sourceRunId,
+      sourceRefs: parseSourceRefs(row.sourceRefs),
+      importance: row.importance,
+      status: row.status,
+      ...(row.expiresAt ? {expiresAt: row.expiresAt.toISOString()} : {}),
+      ...(row.lastRecalledAt
+        ? {lastRecalledAt: row.lastRecalledAt.toISOString()}
+        : {}),
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
     };
-  }
-
-  async recordCompletedTurn(
-    scope: MemoryScopeContext,
-    userPrompt: string,
-    assistantResponse: string,
-    sourceRefs: MemorySourceRef[] = [],
-    activeSkills: string[] = [],
-    signal?: AbortSignal,
-  ): Promise<SessionCheckpoint | undefined> {
-    if (!scope.sessionId) {
-      return undefined;
-    }
-    await this.store.appendTurn(
-      {
-        sessionId: scope.sessionId,
-        workspaceId: scope.workspaceId,
-        userId: scope.userId,
-        role: 'user',
-        content: userPrompt,
-      },
-      signal,
-    );
-    await this.store.appendTurn(
-      {
-        sessionId: scope.sessionId,
-        workspaceId: scope.workspaceId,
-        userId: scope.userId,
-        role: 'assistant',
-        content: assistantResponse,
-        sourceRefs,
-      },
-      signal,
-    );
-
-    const context = await this.store.getShortTermContext(
-      scope.workspaceId,
-      scope.userId,
-      scope.sessionId,
-      checkpointTurnThreshold + 4,
-      scope.revokedSourceRefs,
-      signal,
-    );
-    const covered = context.checkpoint?.coveredMessages ?? 0;
-    const totalObserved =
-      context.turns.at(-1)?.turnIndex ?? context.turns.length;
-    if (totalObserved - covered < checkpointTurnThreshold) {
-      return undefined;
-    }
-
-    const toSummarize = context.turns.slice(
-      0,
-      Math.max(2, context.turns.length - 4),
-    );
-    if (toSummarize.length === 0) {
-      return undefined;
-    }
-    const checkpoint = compactShortTermTurns(
-      scope.workspaceId,
-      scope.userId,
-      scope.sessionId,
-      toSummarize,
-      context.checkpoint,
-      activeSkills,
-    );
-    return this.store.saveCheckpoint(checkpoint, signal);
   }
 }

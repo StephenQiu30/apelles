@@ -1,9 +1,9 @@
 import {addAbortSignal} from 'node:stream';
 import {Logger} from '@nestjs/common';
 import {Consumer} from '@platformatic/kafka';
-import {kafkaClientId} from '../core/messaging/kafka.probe.ts';
-import {stepDispatch} from './step.schema.ts';
-import type {StepDispatch} from './step.schema.ts';
+import {kafkaClientId} from '../core/messaging/kafka.probe.js';
+import {stepDispatchValidator} from './step.schema.js';
+import type {StepDispatch} from './step.schema.js';
 
 export const agentStepsTopic = 'apelles.agent.steps';
 
@@ -29,14 +29,14 @@ export function parseStepMessage(
   } catch {
     return {ok: false, reason: 'Kafka 步骤消息不是有效 JSON'};
   }
-  const parsed = stepDispatch.safeParse(payload);
-  if (!parsed.success) {
+  const parsed = stepDispatchValidator.validate(payload);
+  if (!parsed.ok) {
     return {ok: false, reason: 'Kafka 步骤消息不符合版本 1 契约'};
   }
-  if (rawKey?.toString('utf8') !== parsed.data.runId) {
+  if (rawKey?.toString('utf8') !== parsed.value.runId) {
     return {ok: false, reason: 'Kafka 分区键与运行 ID 不一致'};
   }
-  return {ok: true, step: parsed.data};
+  return {ok: true, step: parsed.value};
 }
 
 /** The handler must resolve only after the step outcome has been durably recorded. */

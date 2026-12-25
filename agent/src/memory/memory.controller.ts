@@ -1,139 +1,103 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
-  Get,
   HttpCode,
   HttpStatus,
-  NotFoundException,
   Param,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {z} from 'zod';
-import {ServiceTokenGuard} from '../common/guards/service_token.guard.js';
+import {arr, bool, int, obj, oneOf, opt, str} from '@earendil-works/pi-schema';
+import type {Static} from '@earendil-works/pi-schema';
+import {ServiceTokenGuard} from '../common/guards/service-token.guard.js';
+import {PiSchemaValidationPipe} from '../common/pipes/pi-schema.pipe.js';
 import {MemoryService} from './memory.service.js';
 
-const sourceRefSchema = z.strictObject({
-  sourceId: z.string().trim().min(1).max(128),
-  versionId: z.string().trim().max(128),
+const sourceRefSchema = obj({
+  sourceId: str({minLength: 1, maxLength: 128}),
+  versionId: str({maxLength: 128}),
 });
 
-const saveMemoryRequest = z.strictObject({
-  workspaceId: z.string().trim().min(1).max(128),
-  userId: z.string().trim().min(1).max(64),
-  scope: z.enum(['user', 'workspace']).optional(),
-  kind: z.enum(['preference', 'fact', 'decision', 'constraint']),
-  summary: z.string().trim().min(1).max(2000),
-  tags: z.array(z.string().trim().min(1).max(64)).max(16).optional(),
-  sourceRunId: z.string().trim().max(128).optional(),
-  sourceRefs: z.array(sourceRefSchema).max(32).optional(),
-  importance: z.number().int().min(1).max(5).optional(),
-  expiresAt: z.iso.datetime().optional(),
+const saveMemoryBodySchema = obj({
+  workspaceId: str({minLength: 1, maxLength: 128}),
+  userId: str({minLength: 1, maxLength: 64}),
+  scope: opt(oneOf(['user', 'workspace'])),
+  kind: oneOf(['preference', 'fact', 'decision', 'constraint']),
+  summary: str({minLength: 1, maxLength: 2000}),
+  tags: opt(arr(str({minLength: 1, maxLength: 64}), {maxItems: 16})),
+  sourceRunId: opt(str({maxLength: 128})),
+  sourceRefs: opt(arr(sourceRefSchema, {maxItems: 32})),
+  importance: opt(int({minimum: 1, maximum: 5})),
+  expiresAt: opt(str({maxLength: 64})),
 });
 
-const recallMemoryRequest = z.strictObject({
-  workspaceId: z.string().trim().min(1).max(128),
-  userId: z.string().trim().min(1).max(64),
-  query: z.string().trim().max(512).optional(),
-  kind: z.enum(['preference', 'fact', 'decision', 'constraint']).optional(),
-  tags: z.array(z.string().trim().min(1).max(64)).max(16).optional(),
-  revokedSourceRefs: z.array(sourceRefSchema).max(64).optional(),
-  limit: z.number().int().min(1).max(32).optional(),
-  includeWorkspace: z.boolean().optional(),
+const recallMemoryBodySchema = obj({
+  workspaceId: str({minLength: 1, maxLength: 128}),
+  userId: str({minLength: 1, maxLength: 64}),
+  query: opt(str({maxLength: 512})),
+  kind: opt(oneOf(['preference', 'fact', 'decision', 'constraint'])),
+  includeWorkspace: opt(bool()),
+  revokedSourceRefs: opt(arr(sourceRefSchema, {maxItems: 64})),
+  limit: opt(int({minimum: 1, maximum: 32})),
 });
 
-const revokeSourceRequest = z.strictObject({
-  workspaceId: z.string().trim().min(1).max(128),
-  sourceId: z.string().trim().min(1).max(128),
-  versionId: z.string().trim().max(128).optional(),
+const revokeSourceBodySchema = obj({
+  workspaceId: str({minLength: 1, maxLength: 128}),
+  sourceId: str({minLength: 1, maxLength: 128}),
+  versionId: opt(str({maxLength: 128})),
 });
 
-@Controller('internal')
+const deleteQuerySchema = obj({
+  workspaceId: str({minLength: 1, maxLength: 128}),
+  userId: str({minLength: 1, maxLength: 64}),
+});
+
+@Controller('internal/memories')
 @UseGuards(ServiceTokenGuard)
 export class MemoryController {
   constructor(private readonly memory: MemoryService) {}
 
-  @Post('memories')
+  @Post()
   @HttpCode(HttpStatus.CREATED)
-  async save(@Body() body: unknown) {
-    const parsed = saveMemoryRequest.safeParse(body);
-    if (!parsed.success) {
-      throw new BadRequestException({error: '长期记忆参数无效'});
-    }
-    return this.memory.saveMemory(parsed.data);
+  save(
+    @Body(new PiSchemaValidationPipe(saveMemoryBodySchema))
+    body: Static<typeof saveMemoryBodySchema>,
+  ) {
+    return this.memory.saveMemory(body);
   }
 
-  @Post('memories/recall')
+  @Post('recall')
   @HttpCode(HttpStatus.OK)
-  async recall(@Body() body: unknown) {
-    const parsed = recallMemoryRequest.safeParse(body);
-    if (!parsed.success) {
-      throw new BadRequestException({error: '记忆召回参数无效'});
-    }
-    const memories = await this.memory.recallMemories(parsed.data);
+  async recall(
+    @Body(new PiSchemaValidationPipe(recallMemoryBodySchema))
+    body: Static<typeof recallMemoryBodySchema>,
+  ) {
+    const memories = await this.memory.recallMemories(body);
     return {memories};
   }
 
-  @Delete('memories/:id')
+  @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async forget(
     @Param('id') id: string,
-    @Query('workspaceId') workspaceId?: string,
-    @Query('userId') userId?: string,
+    @Query(new PiSchemaValidationPipe(deleteQuerySchema))
+    query: Static<typeof deleteQuerySchema>,
   ) {
-    if (!workspaceId?.trim() || !userId?.trim() || !id.trim()) {
-      throw new BadRequestException({error: '缺少 workspaceId 或 userId'});
-    }
-    try {
-      await this.memory.forgetMemory(
-        workspaceId.trim(),
-        userId.trim(),
-        id.trim(),
-      );
-    } catch (error) {
-      if (error instanceof Error && error.message === 'memory_not_found') {
-        throw new NotFoundException({error: '记忆记录不存在'});
-      }
-      throw error;
-    }
+    await this.memory.forgetMemory(query.workspaceId, query.userId, id);
   }
 
-  @Post('memories/revoke-source')
+  @Post('revoke-source')
   @HttpCode(HttpStatus.OK)
-  async revokeBySource(@Body() body: unknown) {
-    const parsed = revokeSourceRequest.safeParse(body);
-    if (!parsed.success) {
-      throw new BadRequestException({error: '来源撤权参数无效'});
-    }
-    const revokedCount = await this.memory.revokeBySource(
-      parsed.data.workspaceId,
-      {
-        sourceId: parsed.data.sourceId,
-        versionId: parsed.data.versionId ?? '',
-      },
-    );
-    return {revokedCount};
-  }
-
-  @Get('sessions/:sessionId/memory')
-  async getSessionMemory(
-    @Param('sessionId') sessionId: string,
-    @Query('workspaceId') workspaceId?: string,
-    @Query('userId') userId?: string,
-    @Query('limit') limitRaw?: string,
+  async revokeBySource(
+    @Body(new PiSchemaValidationPipe(revokeSourceBodySchema))
+    body: Static<typeof revokeSourceBodySchema>,
   ) {
-    if (!workspaceId?.trim() || !userId?.trim() || !sessionId.trim()) {
-      throw new BadRequestException({error: '缺少会话或空间标识'});
-    }
-    const limit = limitRaw ? Number.parseInt(limitRaw, 10) : 20;
-    return this.memory.getShortTermContext(
-      workspaceId.trim(),
-      userId.trim(),
-      sessionId.trim(),
-      Number.isFinite(limit) && limit > 0 ? limit : 20,
-    );
+    const revokedCount = await this.memory.revokeBySource(body.workspaceId, {
+      sourceId: body.sourceId,
+      versionId: body.versionId ?? '',
+    });
+    return {revokedCount};
   }
 }

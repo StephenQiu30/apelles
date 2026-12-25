@@ -19,3 +19,4 @@ next-env.d.ts
 .DS_Store
 backend/api/
 frontend/src/services/generated/
+agent/src/generated/

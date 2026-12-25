@@ -1,27 +1,22 @@
 import {Module} from '@nestjs/common';
-import {agentConfig} from '../core/config/agent.config.js';
-import type {AgentConfig} from '../core/config/agent.config.js';
+import type {OnModuleInit} from '@nestjs/common';
+import {DurableHarnessService} from '../pi/durable-harness.service.js';
 import {MemoryController} from './memory.controller.js';
-import {MEMORY_STORE, MemoryService} from './memory.service.js';
-import {GoMemoryStore} from './stores/go_memory.store.js';
-import {InMemoryMemoryStore} from './stores/in_memory.store.js';
+import {createMemoryExtension} from './memory.extension.js';
+import {MemoryService} from './memory.service.js';
 
 @Module({
   controllers: [MemoryController],
-  providers: [
-    {
-      provide: MEMORY_STORE,
-      inject: [agentConfig.KEY],
-      useFactory: (config: AgentConfig) =>
-        config.memoryBackend
-          ? new GoMemoryStore(
-              config.memoryBackend.origin,
-              config.memoryBackend.token,
-            )
-          : new InMemoryMemoryStore(),
-    },
-    MemoryService,
-  ],
-  exports: [MEMORY_STORE, MemoryService],
+  providers: [MemoryService],
+  exports: [MemoryService],
 })
-export class MemoryModule {}
+export class MemoryModule implements OnModuleInit {
+  constructor(
+    private readonly harness: DurableHarnessService,
+    private readonly memory: MemoryService,
+  ) {}
+
+  onModuleInit(): void {
+    this.harness.installExtension(createMemoryExtension(this.memory));
+  }
+}

@@ -1,5 +1,5 @@
 import {Module} from '@nestjs/common';
-import {IntentRouterService} from './intent_router.service.js';
+import {IntentRouterService} from './intent-router.service.js';
 
 @Module({
   providers: [IntentRouterService],

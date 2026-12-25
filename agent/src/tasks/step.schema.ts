@@ -1,13 +1,16 @@
-import {z} from 'zod';
+import {compile, lit, obj, str} from '@earendil-works/pi-schema';
+import type {Static} from '@earendil-works/pi-schema';
 
-const id = z.string().min(1).max(128);
+const idSchema = str({minLength: 1, maxLength: 128});
 
-/** References Go-owned state for one dispatch. Authorization is resolved at execution. */
-export const stepDispatch = z.strictObject({
-  version: z.literal(1),
-  eventId: id,
-  runId: id,
-  stepId: id,
+/** References Go-owned state for one Kafka step dispatch. */
+export const stepDispatchSchema = obj({
+  version: lit(1),
+  eventId: idSchema,
+  runId: idSchema,
+  stepId: idSchema,
 });
 
-export type StepDispatch = z.infer<typeof stepDispatch>;
+export const stepDispatchValidator = compile(stepDispatchSchema);
+
+export type StepDispatch = Static<typeof stepDispatchSchema>;
