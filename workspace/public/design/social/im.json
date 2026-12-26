@@ -1,0 +1,314 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "Apelles · 即时通讯核心表设计草案",
+    "locale": "zh-CN",
+    "output": ".archify/erd-apelles-im-20261226-224859/im.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "views": [
+      {
+        "id": "permission",
+        "label": "谁能阅读",
+        "focus": [
+          "im_conversations",
+          "im_memberships"
+        ],
+        "note": "同一主体仅有一段有效成员关系。退群后重进使用新的成员记录。"
+      },
+      {
+        "id": "resume",
+        "label": "怎样补齐",
+        "focus": [
+          "im_messages",
+          "im_changes"
+        ],
+        "note": "消息首次写入分配顺序。撤回仅追加变更，离线设备仍能补到旧消息的撤回。"
+      }
+    ]
+  },
+  "layout": {
+    "mode": "grid",
+    "gapX": 108,
+    "gapY": 62
+  },
+  "entities": [
+    {
+      "id": "im_conversations",
+      "label": "im_conversations",
+      "tag": "会话与成员",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "peer_low",
+          "type": "uuid",
+          "key": "uk"
+        },
+        {
+          "name": "peer_high",
+          "type": "uuid",
+          "key": "uk"
+        },
+        {
+          "name": "last_seq",
+          "type": "bigint"
+        },
+        {
+          "name": "last_change",
+          "type": "bigint"
+        },
+        {
+          "name": "audience_version",
+          "type": "bigint"
+        }
+      ]
+    },
+    {
+      "id": "im_memberships",
+      "label": "im_memberships",
+      "tag": "会话与成员",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "conversation_id",
+          "type": "uuid",
+          "key": [
+            "fk",
+            "uk"
+          ],
+          "references": "im_conversations.id"
+        },
+        {
+          "name": "profile_id",
+          "type": "uuid",
+          "key": "uk"
+        },
+        {
+          "name": "role",
+          "type": "text"
+        },
+        {
+          "name": "after_seq",
+          "type": "bigint"
+        },
+        {
+          "name": "joined_change",
+          "type": "bigint"
+        },
+        {
+          "name": "left_change",
+          "type": "bigint"
+        },
+        {
+          "name": "read_seq",
+          "type": "bigint"
+        }
+      ]
+    },
+    {
+      "id": "im_changes",
+      "label": "im_changes",
+      "tag": "消息与同步",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "conversation_id",
+          "type": "uuid",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "im_conversations.id"
+        },
+        {
+          "name": "change_seq",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "event_kind",
+          "type": "text"
+        },
+        {
+          "name": "target_id",
+          "type": "uuid"
+        },
+        {
+          "name": "target_version",
+          "type": "bigint"
+        },
+        {
+          "name": "audience",
+          "type": "text"
+        },
+        {
+          "name": "recipient_id",
+          "type": "uuid"
+        }
+      ]
+    },
+    {
+      "id": "im_messages",
+      "label": "im_messages",
+      "tag": "消息与同步",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "conversation_id",
+          "type": "uuid",
+          "key": [
+            "fk",
+            "uk"
+          ],
+          "references": "im_conversations.id"
+        },
+        {
+          "name": "membership_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "im_memberships.id"
+        },
+        {
+          "name": "sender_id",
+          "type": "uuid",
+          "key": "uk"
+        },
+        {
+          "name": "seq",
+          "type": "bigint",
+          "key": "uk"
+        },
+        {
+          "name": "client_message_id",
+          "type": "uuid",
+          "key": "uk"
+        },
+        {
+          "name": "request_digest",
+          "type": "bytea"
+        },
+        {
+          "name": "state",
+          "type": "text"
+        },
+        {
+          "name": "version",
+          "type": "bigint"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "reply_to_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "im_messages.id"
+        },
+        {
+          "name": "reply_run_id",
+          "type": "uuid",
+          "key": "uk"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "link_0",
+      "from": "im_memberships",
+      "to": "im_conversations",
+      "label": "加入",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true,
+      "identifying": false
+    },
+    {
+      "id": "link_1",
+      "from": "im_changes",
+      "to": "im_conversations",
+      "label": "同步",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true,
+      "identifying": true
+    },
+    {
+      "id": "link_2",
+      "from": "im_messages",
+      "to": "im_memberships",
+      "label": "发送",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true,
+      "identifying": false
+    },
+    {
+      "id": "link_3",
+      "from": "im_messages",
+      "to": "im_conversations",
+      "label": "排序",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "fromOptional": true,
+      "identifying": false
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "私聊和成员",
+      "items": [
+        "两个主体排序后联合唯一",
+        "同一会话、主体仅一条有效成员记录"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "幂等与顺序",
+      "items": [
+        "会话内序号唯一",
+        "会话、发送者和请求标识联合唯一",
+        "助手回复的运行标识非空时唯一",
+        "reply_to_id 仅可引用同一会话中的消息"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "阅读提示",
+      "items": [
+        "UK 标记包含组合和条件约束的参与列",
+        "跨域的主体和运行标识由所属模块校验"
+      ]
+    }
+  ]
+}

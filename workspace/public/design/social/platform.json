@@ -1,0 +1,349 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Apelles · 社交服务目标架构",
+    "locale": "zh-CN",
+    "output": ".archify/architecture-apelles-social-20261226-224859/platform.html",
+    "quality_profile": "showcase",
+    "feedback_links": false
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "client",
+      "type": "frontend",
+      "label": "Apelles",
+      "sublabel": "展示与操作",
+      "explanation": "Next.js 使用自动生成的请求获取授权数据。回执丢失时用原请求标识重试。",
+      "pos": [
+        36,
+        283
+      ],
+      "size": [
+        120,
+        66
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Gin 业务入口",
+      "sublabel": "登录会话与路由",
+      "explanation": "唯一对外业务入口。按会话确定登录者，再由具体用例检查资源权限。",
+      "pos": [
+        227,
+        273
+      ],
+      "size": [
+        144,
+        86
+      ]
+    },
+    {
+      "id": "profile",
+      "type": "security",
+      "label": "身份与关系",
+      "sublabel": "主体与联系权限",
+      "explanation": "身份模块解析人类与官方主体。社区关系决定是否允许联系，关注不授予资料权限。",
+      "pos": [
+        232,
+        444
+      ],
+      "size": [
+        134,
+        70
+      ]
+    },
+    {
+      "id": "thread",
+      "type": "backend",
+      "label": "社区",
+      "sublabel": "帖子与公开回复",
+      "explanation": "维护讨论、互动与治理。公开请求只携带公开材料，官方助手由服务端署名。",
+      "pos": [
+        487,
+        306
+      ],
+      "size": [
+        148,
+        74
+      ]
+    },
+    {
+      "id": "im",
+      "type": "backend",
+      "label": "即时通讯",
+      "sublabel": "私聊与群聊",
+      "explanation": "维护成员历史、消息顺序、变更位置与已读。发送成功后再通知助手，执行器离线仍可聊天。",
+      "pos": [
+        487,
+        166
+      ],
+      "size": [
+        148,
+        74
+      ]
+    },
+    {
+      "id": "publicdb",
+      "type": "database",
+      "label": "业务记录",
+      "sublabel": "PostgreSQL · public",
+      "explanation": "同一个数据库中的业务表。社区、IM、知识与对话接入各自管理本域记录。",
+      "pos": [
+        487,
+        38
+      ],
+      "size": [
+        148,
+        64
+      ]
+    },
+    {
+      "id": "handoff",
+      "type": "backend",
+      "label": "对话接入",
+      "sublabel": "触发去重与发布",
+      "explanation": "按来源和目标助手登记请求。发布前复核受众、版本、授权与取消状态，交回来源域保存。",
+      "pos": [
+        782,
+        252
+      ],
+      "size": [
+        150,
+        110
+      ]
+    },
+    {
+      "id": "catalog",
+      "type": "security",
+      "label": "官方目录",
+      "sublabel": "版本与预算",
+      "explanation": "用户只能选择已发布的助手。执行使用固定版本，并持续检查权限和根运行预算。",
+      "pos": [
+        787,
+        444
+      ],
+      "size": [
+        140,
+        70
+      ]
+    },
+    {
+      "id": "knowledge",
+      "type": "backend",
+      "label": "个人知识库",
+      "sublabel": "授权版本和选段",
+      "explanation": "笔记保存和阅读独立可用。只传入使用者指定且目标受众有权使用的材料。",
+      "pos": [
+        487,
+        444
+      ],
+      "size": [
+        148,
+        70
+      ]
+    },
+    {
+      "id": "pi",
+      "type": "backend",
+      "label": "Pi Native",
+      "sublabel": "内部运行服务",
+      "explanation": "执行工具与模型调用，按需请求确认。只交付候选结果，不直接改写社交消息。",
+      "pos": [
+        1059,
+        270
+      ],
+      "size": [
+        144,
+        74
+      ]
+    },
+    {
+      "id": "durable",
+      "type": "database",
+      "label": "执行记录",
+      "sublabel": "PostgreSQL · agent",
+      "explanation": "同一 PostgreSQL 实例中的独立运行状态。保存 Pi 会话、任务和恢复信息。",
+      "pos": [
+        1059,
+        94
+      ],
+      "size": [
+        144,
+        70
+      ]
+    },
+    {
+      "id": "specialist",
+      "type": "external",
+      "label": "领域助手",
+      "sublabel": "官方允许的端点",
+      "explanation": "仅接收获准子问题及必要材料。远端返回消息或可跟踪任务，主助手统一组织最终答复。",
+      "pos": [
+        1059,
+        444
+      ],
+      "size": [
+        144,
+        70
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Go 模块化单体",
+      "wraps": [
+        "api",
+        "profile",
+        "thread",
+        "im",
+        "handoff",
+        "catalog",
+        "knowledge"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "client-to-api",
+      "from": "client",
+      "to": "api",
+      "label": "生成的请求",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-to-profile",
+      "from": "api",
+      "to": "profile",
+      "label": "核验身份",
+      "variant": "security"
+    },
+    {
+      "id": "api-to-thread",
+      "from": "api",
+      "to": "thread",
+      "label": "发帖"
+    },
+    {
+      "id": "api-to-im",
+      "from": "api",
+      "to": "im",
+      "label": "发信",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-to-knowledge",
+      "from": "api",
+      "to": "knowledge",
+      "label": "保存笔记"
+    },
+    {
+      "id": "im-to-publicdb",
+      "from": "im",
+      "to": "publicdb",
+      "label": "提交消息",
+      "variant": "emphasis"
+    },
+    {
+      "id": "thread-to-publicdb",
+      "from": "thread",
+      "to": "publicdb",
+      "label": "提交帖子"
+    },
+    {
+      "id": "thread-to-handoff",
+      "from": "thread",
+      "to": "handoff",
+      "label": "公开提及",
+      "variant": "dashed"
+    },
+    {
+      "id": "im-to-handoff",
+      "from": "im",
+      "to": "handoff",
+      "label": "私聊助手或提及",
+      "variant": "dashed"
+    },
+    {
+      "id": "handoff-to-knowledge",
+      "from": "handoff",
+      "to": "knowledge",
+      "label": "指定材料",
+      "variant": "security"
+    },
+    {
+      "id": "handoff-to-catalog",
+      "from": "handoff",
+      "to": "catalog",
+      "label": "校验版本",
+      "variant": "security"
+    },
+    {
+      "id": "handoff-to-pi",
+      "from": "handoff",
+      "to": "pi",
+      "label": "授权运行"
+    },
+    {
+      "id": "pi-to-specialist",
+      "from": "pi",
+      "to": "specialist",
+      "label": "按需 A2A"
+    },
+    {
+      "id": "pi-to-durable",
+      "from": "pi",
+      "to": "durable",
+      "label": "执行与恢复"
+    },
+    {
+      "id": "pi-to-handoff",
+      "from": "pi",
+      "to": "handoff",
+      "label": "候选结果"
+    },
+    {
+      "id": "handoff-to-im",
+      "from": "handoff",
+      "to": "im",
+      "label": "复核后回复"
+    },
+    {
+      "id": "handoff-to-thread",
+      "from": "handoff",
+      "to": "thread",
+      "label": "复核后回复"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "先保存，再调用助手",
+      "items": [
+        "普通发帖与聊天只依赖业务服务",
+        "仅助手私聊或明确提及触发运行"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "同库，分别管理",
+      "items": [
+        "业务记录以 Go 定义为准",
+        "运行记录由 Pi 服务维护"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "回到原处发布",
+      "items": [
+        "复查受众、来源与取消状态",
+        "同一次运行只落一条回复"
+      ]
+    }
+  ]
+}
