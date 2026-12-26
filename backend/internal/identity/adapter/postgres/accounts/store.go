@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
+	sessionspg "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/postgres/sessions"
 	accountsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/accounts"
 	accountsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/accounts"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // PostgresStore implements Store backed by PostgreSQL via pgxpool.
@@ -83,7 +83,7 @@ func (s *PostgresStore) CreateAccount(ctx context.Context, email, password, nick
 		}
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := accountsapp.HashPassword(password)
 	if err != nil {
 		return nil, "", fmt.Errorf("hash password: %w", err)
 	}
@@ -93,7 +93,7 @@ func (s *PostgresStore) CreateAccount(ctx context.Context, email, password, nick
 		ID:            accountsapp.NewID("usr"),
 		Email:         normEmail,
 		Nickname:      accountsdomain.DefaultNickname(normEmail, nickname),
-		PasswordHash:  string(hash),
+		PasswordHash:  hash,
 		EmailVerified: false,
 		Status:        accountsdomain.StatusActive,
 		Roles:         []string{"student"},
@@ -200,7 +200,7 @@ func (s *PostgresStore) EnsureBootstrapAdmin(ctx context.Context, email, passwor
 		return nil, fmt.Errorf("query bootstrap admin: %w", err)
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := accountsapp.HashPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("hash bootstrap admin password: %w", err)
 	}
@@ -210,7 +210,7 @@ func (s *PostgresStore) EnsureBootstrapAdmin(ctx context.Context, email, passwor
 		ID:            accountsapp.NewID("usr"),
 		Email:         normEmail,
 		Nickname:      accountsdomain.DefaultNickname(normEmail, ""),
-		PasswordHash:  string(hash),
+		PasswordHash:  hash,
 		EmailVerified: true,
 		Status:        accountsdomain.StatusActive,
 		Roles:         []string{"student", "admin"},
@@ -231,24 +231,6 @@ func (s *PostgresStore) EnsureBootstrapAdmin(ctx context.Context, email, passwor
 		return nil, fmt.Errorf("commit bootstrap admin insert: %w", err)
 	}
 	return accountsapp.CloneAccount(newAcc), nil
-}
-
-// Authenticate verifies email and password against stored hash.
-func (s *PostgresStore) Authenticate(ctx context.Context, email, password string) (*accountsdomain.Account, error) {
-	acc, err := s.GetAccountByEmail(ctx, email)
-	if err != nil {
-		if errors.Is(err, accountsdomain.ErrAccountNotFound) {
-			return nil, accountsdomain.ErrInvalidPassword
-		}
-		return nil, err
-	}
-	if acc.Status == accountsdomain.StatusSuspended {
-		return nil, accountsdomain.ErrAccountSuspended
-	}
-	if err := bcrypt.CompareHashAndPassword([]byte(acc.PasswordHash), []byte(password)); err != nil {
-		return nil, accountsdomain.ErrInvalidPassword
-	}
-	return acc, nil
 }
 
 // GetAccountByEmail looks up an account by normalized email.
@@ -518,7 +500,7 @@ func (s *PostgresStore) CreatePasswordResetToken(ctx context.Context, email stri
 	return rawToken, nil
 }
 
-// ResetPasswordWithToken atomically consumes the reset token and updates the password hash.
+// ResetPasswordWithToken atomically consumes the token, replaces the hash and revokes sessions.
 func (s *PostgresStore) ResetPasswordWithToken(ctx context.Context, rawToken, newPassword string) (*accountsdomain.Account, error) {
 	tHash := accountsapp.HashToken(rawToken)
 	tx, err := s.pool.Begin(ctx)
@@ -552,7 +534,7 @@ func (s *PostgresStore) ResetPasswordWithToken(ctx context.Context, rawToken, ne
 		return nil, accountsdomain.ErrTokenConsumed
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	hash, err := accountsapp.HashPassword(newPassword)
 	if err != nil {
 		return nil, fmt.Errorf("hash password: %w", err)
 	}
@@ -566,12 +548,15 @@ func (s *PostgresStore) ResetPasswordWithToken(ctx context.Context, rawToken, ne
 		SET password_hash = $1, version = version + 1, updated_at = NOW()
 		WHERE email = $2
 		RETURNING id, email, nickname, password_hash, email_verified, status, roles, version, created_at, updated_at
-	`, string(hash), target)
+	`, hash, target)
 	acc, err := scanAccount(row)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, accountsdomain.ErrAccountNotFound
 		}
+		return nil, err
+	}
+	if err := sessionspg.RevokeAllForUser(ctx, tx, acc.ID); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -586,13 +571,24 @@ func (s *PostgresStore) SetAccountStatus(ctx context.Context, id, status string,
 		return nil, err
 	}
 
-	row := s.pool.QueryRow(ctx, `
-		UPDATE accounts
-		SET status = $1, version = version + 1, updated_at = NOW()
-		WHERE id = $2 AND version = $3
-		RETURNING id, email, nickname, password_hash, email_verified, status, roles, version, created_at, updated_at
-	`, status, id, expectedVersion)
-	acc, err := scanAccount(row)
+	var acc *accountsdomain.Account
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		row := tx.QueryRow(ctx, `
+			UPDATE accounts
+			SET status = $1, version = version + 1, updated_at = NOW()
+			WHERE id = $2 AND version = $3
+			RETURNING id, email, nickname, password_hash, email_verified, status, roles, version, created_at, updated_at
+		`, status, id, expectedVersion)
+		var err error
+		acc, err = scanAccount(row)
+		if err != nil {
+			return err
+		}
+		if status == accountsdomain.StatusSuspended {
+			return sessionspg.RevokeAllForUser(ctx, tx, id)
+		}
+		return nil
+	})
 	if err == nil {
 		return acc, nil
 	}

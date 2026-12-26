@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	authhttp "github.com/StephenQiu30/apelles/backend/internal/learning/adapter/http/auth"
 	coursesapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/courses"
 	coursesdomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/courses"
@@ -56,20 +57,20 @@ func (h *Handler) requireCourseOwnerOrAdmin(c *gin.Context, courseID string) (*a
 		return nil, nil, false
 	}
 	if !p.IsInstructorOrAdmin() {
-		c.JSON(http.StatusForbidden, ErrorResponse{Error: "forbidden", Message: "Instructor or admin role required"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "Instructor or admin role required")
 		return nil, nil, false
 	}
 	course, err := h.store.GetCourse(c.Request.Context(), courseID)
 	if err != nil {
 		if errors.Is(err, coursesdomain.ErrCourseNotFound) {
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "course_not_found", Message: "Course not found"})
+			httpapi.Fail(c, http.StatusNotFound, "course_not_found", "Course not found")
 			return nil, nil, false
 		}
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "internal_error", Message: "Failed to load course"})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Failed to load course")
 		return nil, nil, false
 	}
 	if !p.IsAdmin() && course.OwnerID != p.UserID {
-		c.JSON(http.StatusForbidden, ErrorResponse{Error: "forbidden", Message: "You do not own this course"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "You do not own this course")
 		return nil, nil, false
 	}
 	return p, course, true
@@ -81,7 +82,7 @@ func (h *Handler) requireAdmin(c *gin.Context) (*authhttp.Principal, bool) {
 		return nil, false
 	}
 	if !p.IsAdmin() {
-		c.JSON(http.StatusForbidden, ErrorResponse{Error: "forbidden", Message: "Admin privileges required"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "Admin privileges required")
 		return nil, false
 	}
 	return p, true
@@ -98,8 +99,9 @@ func (h *Handler) requireAdmin(c *gin.Context) (*authhttp.Principal, bool) {
 // @Param pageSize query int false "Page size"
 // @Success 200 {object} CourseListResponse
 // @Failure 500 {object} ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses [get]
-// @id learningListCourses
+// @ID learningListCourses
 func (h *Handler) ListCourses(c *gin.Context) {
 	page, pageSize := parsePageParams(c)
 	items, total, err := h.store.ListCourses(c.Request.Context(), coursesdomain.ListFilter{
@@ -110,7 +112,7 @@ func (h *Handler) ListCourses(c *gin.Context) {
 		PageSize:      pageSize,
 	})
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "internal_error", Message: "Failed to list courses"})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Failed to list courses")
 		return
 	}
 
@@ -130,6 +132,7 @@ func (h *Handler) ListCourses(c *gin.Context) {
 // ListManageCourses godoc
 // @Summary List courses for management
 // @Description Returns paginated courses owned by the instructor, or all courses for administrators.
+// @Security SessionCookie
 // @Tags courses
 // @Produce json
 // @Param state query string false "State filter (draft, pending_review, approved, rejected, closed, withdrawn)"
@@ -138,18 +141,18 @@ func (h *Handler) ListCourses(c *gin.Context) {
 // @Param page query int false "Page number"
 // @Param pageSize query int false "Page size"
 // @Success 200 {object} CourseListResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 500 {object} ErrorResponse
+// @Failure 401,403,500 {object} ErrorResponse
+// @Failure 503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/manage/courses [get]
-// @id learningListManageCourses
+// @ID learningListManageCourses
 func (h *Handler) ListManageCourses(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
 	if !ok {
 		return
 	}
 	if !p.IsInstructorOrAdmin() {
-		c.JSON(http.StatusForbidden, ErrorResponse{Error: "forbidden", Message: "Instructor or admin role required"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "Instructor or admin role required")
 		return
 	}
 
@@ -168,7 +171,7 @@ func (h *Handler) ListManageCourses(c *gin.Context) {
 
 	items, total, err := h.store.ListCourses(c.Request.Context(), filter)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "internal_error", Message: "Failed to list managed courses"})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Failed to list managed courses")
 		return
 	}
 
@@ -193,13 +196,15 @@ func (h *Handler) ListManageCourses(c *gin.Context) {
 // @Param id path string true "Course ID"
 // @Success 200 {object} CourseResponse
 // @Failure 404 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses/{id} [get]
-// @id learningGetCourse
+// @ID learningGetCourse
 func (h *Handler) GetCourse(c *gin.Context) {
 	courseID := c.Param("id")
 	course, err := h.store.GetCourse(c.Request.Context(), courseID)
 	if err != nil {
-		c.JSON(http.StatusNotFound, ErrorResponse{Error: "course_not_found", Message: "Course not found"})
+		httpapi.Fail(c, http.StatusNotFound, "course_not_found", "Course not found")
 		return
 	}
 
@@ -210,7 +215,7 @@ func (h *Handler) GetCourse(c *gin.Context) {
 	isPublished := course.ProductionState == "approved" && course.PublishedVersion > 0
 	isWithdrawn := course.DeliveryState == "withdrawn"
 	if (!isPublished || isWithdrawn) && !isOwnerOrAdmin {
-		c.JSON(http.StatusNotFound, ErrorResponse{Error: "course_not_found", Message: "Course not found"})
+		httpapi.Fail(c, http.StatusNotFound, "course_not_found", "Course not found")
 		return
 	}
 
@@ -228,29 +233,29 @@ func (h *Handler) GetCourse(c *gin.Context) {
 // CreateCourse godoc
 // @Summary Create a draft course
 // @Description Initiates a new course draft (instructor or admin only).
+// @Security SessionCookie
 // @Tags courses
 // @Accept json
 // @Produce json
 // @Param body body CreateCourseRequest true "Course creation payload"
 // @Success 200 {object} CourseMutationResponse
-// @Failure 400 {object} ErrorResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
+// @Failure 400,401,403 {object} ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses [post]
-// @id learningCreateCourse
+// @ID learningCreateCourse
 func (h *Handler) CreateCourse(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
 	if !ok {
 		return
 	}
 	if !p.IsInstructorOrAdmin() {
-		c.JSON(http.StatusForbidden, ErrorResponse{Error: "forbidden", Message: "Instructor or admin role required"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "Instructor or admin role required")
 		return
 	}
 
 	var req CreateCourseRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_request", Message: "Title is required"})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -266,10 +271,10 @@ func (h *Handler) CreateCourse(c *gin.Context) {
 	)
 	if err != nil {
 		if errors.Is(err, coursesdomain.ErrInvalidCategory) {
-			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_category", Message: err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "invalid_category", "Invalid category")
 			return
 		}
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "create_failed", Message: "Failed to create course"})
+		httpapi.Fail(c, http.StatusInternalServerError, "create_failed", "Failed to create course")
 		return
 	}
 
@@ -283,33 +288,31 @@ func (h *Handler) CreateCourse(c *gin.Context) {
 // UpdateCourse godoc
 // @Summary Update course details
 // @Description Modifies an existing course with ownership and version checking (course owner or admin).
+// @Security SessionCookie
 // @Tags courses
 // @Accept json
 // @Produce json
 // @Param id path string true "Course ID"
 // @Param body body UpdateCourseRequest true "Update payload"
 // @Success 200 {object} CourseMutationResponse
-// @Failure 400 {object} ErrorResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
-// @Failure 409 {object} ErrorResponse
+// @Failure 400,401,403,404,409 {object} ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses/{id} [patch]
-// @id learningUpdateCourse
+// @ID learningUpdateCourse
 func (h *Handler) UpdateCourse(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
 	if !ok {
 		return
 	}
 	if !p.IsInstructorOrAdmin() {
-		c.JSON(http.StatusForbidden, ErrorResponse{Error: "forbidden", Message: "Instructor or admin role required"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "Instructor or admin role required")
 		return
 	}
 	courseID := c.Param("id")
 
 	var req UpdateCourseRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_request", Message: "expectedVersion is required"})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -328,15 +331,15 @@ func (h *Handler) UpdateCourse(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, coursesdomain.ErrVersionConflict):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "version_conflict", Message: "Course has been modified elsewhere"})
+			httpapi.Fail(c, http.StatusConflict, "version_conflict", "Course has been modified elsewhere")
 		case errors.Is(err, coursesdomain.ErrPermissionDenied):
-			c.JSON(http.StatusForbidden, ErrorResponse{Error: "forbidden", Message: "You do not own this course"})
+			httpapi.Fail(c, http.StatusForbidden, "forbidden", "You do not own this course")
 		case errors.Is(err, coursesdomain.ErrCourseNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "course_not_found", Message: "Course not found"})
+			httpapi.Fail(c, http.StatusNotFound, "course_not_found", "Course not found")
 		case errors.Is(err, coursesdomain.ErrInvalidCategory):
-			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_category", Message: err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "invalid_category", "Invalid category")
 		default:
-			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "update_failed", Message: err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "update_failed", "Update failed")
 		}
 		return
 	}
@@ -351,47 +354,46 @@ func (h *Handler) UpdateCourse(c *gin.Context) {
 // DeleteCourse godoc
 // @Summary Delete an unpublished course
 // @Description Permanently deletes an unpublished draft course with ownership and version check.
+// @Security SessionCookie
 // @Tags courses
 // @Produce json
 // @Param id path string true "Course ID"
 // @Param expectedVersion query int true "Expected version"
 // @Success 204 "No Content"
-// @Failure 400 {object} ErrorResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
-// @Failure 409 {object} ErrorResponse
+// @Failure 400,401,403,404,409 {object} ErrorResponse
+// @Failure 500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses/{id} [delete]
-// @id learningDeleteCourse
+// @ID learningDeleteCourse
 func (h *Handler) DeleteCourse(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
 	if !ok {
 		return
 	}
 	if !p.IsInstructorOrAdmin() {
-		c.JSON(http.StatusForbidden, ErrorResponse{Error: "forbidden", Message: "Instructor or admin role required"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "Instructor or admin role required")
 		return
 	}
 	courseID := c.Param("id")
 	expectedVersionStr := c.Query("expectedVersion")
 	version, err := strconv.Atoi(expectedVersionStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_version", Message: "expectedVersion query parameter must be an integer"})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_version", "expectedVersion query parameter must be an integer")
 		return
 	}
 
 	if err := h.store.DeleteCourse(c.Request.Context(), courseID, p.UserID, p.IsAdmin(), version); err != nil {
 		switch {
 		case errors.Is(err, coursesdomain.ErrVersionConflict):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "version_conflict", Message: "Version conflict"})
+			httpapi.Fail(c, http.StatusConflict, "version_conflict", "Version conflict")
 		case errors.Is(err, coursesdomain.ErrPermissionDenied):
-			c.JSON(http.StatusForbidden, ErrorResponse{Error: "forbidden", Message: "Permission denied"})
+			httpapi.Fail(c, http.StatusForbidden, "forbidden", "Permission denied")
 		case errors.Is(err, coursesdomain.ErrCourseNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "course_not_found", Message: "Course not found"})
+			httpapi.Fail(c, http.StatusNotFound, "course_not_found", "Course not found")
 		case errors.Is(err, coursesdomain.ErrCoursePublished):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "course_published", Message: err.Error()})
+			httpapi.Fail(c, http.StatusConflict, "course_published", "Course already published")
 		default:
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "delete_failed", Message: err.Error()})
+			httpapi.Fail(c, http.StatusConflict, "delete_failed", "Delete failed")
 		}
 		return
 	}
@@ -402,33 +404,31 @@ func (h *Handler) DeleteCourse(c *gin.Context) {
 // SubmitCourse godoc
 // @Summary Submit course for review
 // @Description Submits a draft or rejected course for administrator review and publication.
+// @Security SessionCookie
 // @Tags courses
 // @Accept json
 // @Produce json
 // @Param id path string true "Course ID"
 // @Param body body SubmitCourseRequest true "Submission payload"
 // @Success 200 {object} CourseMutationResponse
-// @Failure 400 {object} ErrorResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
-// @Failure 409 {object} ErrorResponse
+// @Failure 400,401,403,404,409 {object} ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses/{id}/submissions [post]
-// @id learningSubmitCourse
+// @ID learningSubmitCourse
 func (h *Handler) SubmitCourse(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
 	if !ok {
 		return
 	}
 	if !p.IsInstructorOrAdmin() {
-		c.JSON(http.StatusForbidden, ErrorResponse{Error: "forbidden", Message: "Instructor or admin role required"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "Instructor or admin role required")
 		return
 	}
 	courseID := c.Param("id")
 
 	var req SubmitCourseRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_request", Message: "expectedVersion is required"})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -436,15 +436,15 @@ func (h *Handler) SubmitCourse(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, coursesdomain.ErrVersionConflict):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "version_conflict", Message: "Version conflict"})
+			httpapi.Fail(c, http.StatusConflict, "version_conflict", "Version conflict")
 		case errors.Is(err, coursesdomain.ErrInvalidState):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "invalid_state", Message: "Only draft or rejected courses can be submitted for review"})
+			httpapi.Fail(c, http.StatusConflict, "invalid_state", "Only draft or rejected courses can be submitted for review")
 		case errors.Is(err, coursesdomain.ErrPermissionDenied):
-			c.JSON(http.StatusForbidden, ErrorResponse{Error: "forbidden", Message: "Permission denied"})
+			httpapi.Fail(c, http.StatusForbidden, "forbidden", "Permission denied")
 		case errors.Is(err, coursesdomain.ErrCourseNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "course_not_found", Message: "Course not found"})
+			httpapi.Fail(c, http.StatusNotFound, "course_not_found", "Course not found")
 		default:
-			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "submit_failed", Message: err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "submit_failed", "Submit failed")
 		}
 		return
 	}
@@ -459,19 +459,18 @@ func (h *Handler) SubmitCourse(c *gin.Context) {
 // ReviewCourse godoc
 // @Summary Review course submission
 // @Description Approves or rejects a pending_review course (admin only).
+// @Security SessionCookie
 // @Tags courses
 // @Accept json
 // @Produce json
 // @Param id path string true "Course ID"
 // @Param body body ReviewCourseRequest true "Review decision payload"
 // @Success 200 {object} CourseMutationResponse
-// @Failure 400 {object} ErrorResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
-// @Failure 409 {object} ErrorResponse
+// @Failure 400,401,403,404,409 {object} ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses/{id}/reviews [post]
-// @id learningReviewCourse
+// @ID learningReviewCourse
 func (h *Handler) ReviewCourse(c *gin.Context) {
 	if _, ok := h.requireAdmin(c); !ok {
 		return
@@ -479,12 +478,11 @@ func (h *Handler) ReviewCourse(c *gin.Context) {
 	courseID := c.Param("id")
 
 	var req ReviewCourseRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_request", Message: "decision and expectedVersion are required"})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 	if req.Decision != "approved" && req.Decision != "rejected" {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_decision", Message: "decision must be approved or rejected"})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_decision", "decision must be approved or rejected")
 		return
 	}
 
@@ -492,13 +490,13 @@ func (h *Handler) ReviewCourse(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, coursesdomain.ErrVersionConflict):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "version_conflict", Message: "Version conflict"})
+			httpapi.Fail(c, http.StatusConflict, "version_conflict", "Version conflict")
 		case errors.Is(err, coursesdomain.ErrInvalidState):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "invalid_state", Message: "Only courses in pending_review state can be reviewed"})
+			httpapi.Fail(c, http.StatusConflict, "invalid_state", "Only courses in pending_review state can be reviewed")
 		case errors.Is(err, coursesdomain.ErrCourseNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "course_not_found", Message: "Course not found"})
+			httpapi.Fail(c, http.StatusNotFound, "course_not_found", "Course not found")
 		default:
-			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "review_failed", Message: err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "review_failed", "Review failed")
 		}
 		return
 	}
@@ -513,19 +511,18 @@ func (h *Handler) ReviewCourse(c *gin.Context) {
 // CloseSales godoc
 // @Summary Close course sales
 // @Description Halts new purchases of a course while preserving access for enrolled students (admin only).
+// @Security SessionCookie
 // @Tags courses
 // @Accept json
 // @Produce json
 // @Param id path string true "Course ID"
 // @Param body body CloseSalesRequest true "Sales closure payload"
 // @Success 200 {object} CourseMutationResponse
-// @Failure 400 {object} ErrorResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
-// @Failure 409 {object} ErrorResponse
+// @Failure 400,401,403,404,409 {object} ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses/{id}/sales-closure [post]
-// @id learningCloseSales
+// @ID learningCloseSales
 func (h *Handler) CloseSales(c *gin.Context) {
 	p, ok := h.requireAdmin(c)
 	if !ok {
@@ -534,8 +531,7 @@ func (h *Handler) CloseSales(c *gin.Context) {
 	courseID := c.Param("id")
 
 	var req CloseSalesRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_request", Message: "expectedVersion is required"})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -543,11 +539,11 @@ func (h *Handler) CloseSales(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, coursesdomain.ErrVersionConflict):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "version_conflict", Message: "Version conflict"})
+			httpapi.Fail(c, http.StatusConflict, "version_conflict", "Version conflict")
 		case errors.Is(err, coursesdomain.ErrCourseNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "course_not_found", Message: "Course not found"})
+			httpapi.Fail(c, http.StatusNotFound, "course_not_found", "Course not found")
 		default:
-			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "operation_failed", Message: err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "operation_failed", "Operation failed")
 		}
 		return
 	}
@@ -562,19 +558,18 @@ func (h *Handler) CloseSales(c *gin.Context) {
 // WithdrawCourse godoc
 // @Summary Withdraw course delivery
 // @Description Withdraws a course completely from delivery for compliance reasons (admin only).
+// @Security SessionCookie
 // @Tags courses
 // @Accept json
 // @Produce json
 // @Param id path string true "Course ID"
 // @Param body body WithdrawCourseRequest true "Withdrawal payload"
 // @Success 200 {object} CourseMutationResponse
-// @Failure 400 {object} ErrorResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
-// @Failure 409 {object} ErrorResponse
+// @Failure 400,401,403,404,409 {object} ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses/{id}/withdrawals [post]
-// @id learningWithdrawCourse
+// @ID learningWithdrawCourse
 func (h *Handler) WithdrawCourse(c *gin.Context) {
 	p, ok := h.requireAdmin(c)
 	if !ok {
@@ -583,8 +578,7 @@ func (h *Handler) WithdrawCourse(c *gin.Context) {
 	courseID := c.Param("id")
 
 	var req WithdrawCourseRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_request", Message: "expectedVersion and reason are required"})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -592,11 +586,11 @@ func (h *Handler) WithdrawCourse(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, coursesdomain.ErrVersionConflict):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "version_conflict", Message: "Version conflict"})
+			httpapi.Fail(c, http.StatusConflict, "version_conflict", "Version conflict")
 		case errors.Is(err, coursesdomain.ErrCourseNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "course_not_found", Message: "Course not found"})
+			httpapi.Fail(c, http.StatusNotFound, "course_not_found", "Course not found")
 		default:
-			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "operation_failed", Message: err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "operation_failed", "Operation failed")
 		}
 		return
 	}
@@ -611,18 +605,18 @@ func (h *Handler) WithdrawCourse(c *gin.Context) {
 // AddSection godoc
 // @Summary Add a section to course
 // @Description Adds a chapter section to the course curriculum (course owner or admin).
+// @Security SessionCookie
 // @Tags courses
 // @Accept json
 // @Produce json
 // @Param id path string true "Course ID"
 // @Param body body AddSectionRequest true "Section payload"
 // @Success 200 {object} Section
-// @Failure 400 {object} ErrorResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
+// @Failure 400,401,403,404 {object} ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses/{id}/sections [post]
-// @id learningAddSection
+// @ID learningAddSection
 func (h *Handler) AddSection(c *gin.Context) {
 	courseID := c.Param("id")
 	if _, _, ok := h.requireCourseOwnerOrAdmin(c, courseID); !ok {
@@ -630,18 +624,17 @@ func (h *Handler) AddSection(c *gin.Context) {
 	}
 
 	var req AddSectionRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_request", Message: "Title is required"})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
 	sec, err := h.store.AddSection(c.Request.Context(), courseID, strings.TrimSpace(req.Title), req.SortOrder)
 	if err != nil {
 		if errors.Is(err, coursesdomain.ErrCourseNotFound) {
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "course_not_found", Message: "Course not found"})
+			httpapi.Fail(c, http.StatusNotFound, "course_not_found", "Course not found")
 			return
 		}
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "section_create_failed", Message: err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "section_create_failed", "Section create failed")
 		return
 	}
 
@@ -651,6 +644,7 @@ func (h *Handler) AddSection(c *gin.Context) {
 // UpdateSection godoc
 // @Summary Update a section in course
 // @Description Updates a chapter section's title or sort order (course owner or admin).
+// @Security SessionCookie
 // @Tags courses
 // @Accept json
 // @Produce json
@@ -658,12 +652,11 @@ func (h *Handler) AddSection(c *gin.Context) {
 // @Param sectionId path string true "Section ID"
 // @Param body body UpdateSectionRequest true "Section update payload"
 // @Success 200 {object} Section
-// @Failure 400 {object} ErrorResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
+// @Failure 400,401,403,404 {object} ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses/{id}/sections/{sectionId} [patch]
-// @id learningUpdateSection
+// @ID learningUpdateSection
 func (h *Handler) UpdateSection(c *gin.Context) {
 	courseID := c.Param("id")
 	sectionID := c.Param("sectionId")
@@ -672,18 +665,17 @@ func (h *Handler) UpdateSection(c *gin.Context) {
 	}
 
 	var req UpdateSectionRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_request", Message: "Invalid section update payload"})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
 	sec, err := h.store.UpdateSection(c.Request.Context(), courseID, sectionID, req.Title, req.SortOrder)
 	if err != nil {
 		if errors.Is(err, coursesdomain.ErrCourseNotFound) || errors.Is(err, coursesdomain.ErrSectionNotFound) {
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "section_not_found", Message: err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, "section_not_found", "Section not found")
 			return
 		}
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "section_update_failed", Message: err.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "section_update_failed", "Section update failed")
 		return
 	}
 
@@ -693,16 +685,17 @@ func (h *Handler) UpdateSection(c *gin.Context) {
 // DeleteSection godoc
 // @Summary Delete a section from course
 // @Description Deletes a chapter section and its lessons from the course (course owner or admin).
+// @Security SessionCookie
 // @Tags courses
 // @Produce json
 // @Param id path string true "Course ID"
 // @Param sectionId path string true "Section ID"
 // @Success 204 "No Content"
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
+// @Failure 401,403,404 {object} ErrorResponse
+// @Failure 500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses/{id}/sections/{sectionId} [delete]
-// @id learningDeleteSection
+// @ID learningDeleteSection
 func (h *Handler) DeleteSection(c *gin.Context) {
 	courseID := c.Param("id")
 	sectionID := c.Param("sectionId")
@@ -712,10 +705,10 @@ func (h *Handler) DeleteSection(c *gin.Context) {
 
 	if err := h.store.DeleteSection(c.Request.Context(), courseID, sectionID); err != nil {
 		if errors.Is(err, coursesdomain.ErrCourseNotFound) || errors.Is(err, coursesdomain.ErrSectionNotFound) {
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "section_not_found", Message: err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, "section_not_found", "Section not found")
 			return
 		}
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "section_delete_failed", Message: err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "section_delete_failed", "Section delete failed")
 		return
 	}
 
@@ -725,18 +718,18 @@ func (h *Handler) DeleteSection(c *gin.Context) {
 // AddLesson godoc
 // @Summary Add a lesson to course section
 // @Description Adds an article or video lesson to a specified course section (course owner or admin).
+// @Security SessionCookie
 // @Tags courses
 // @Accept json
 // @Produce json
 // @Param id path string true "Course ID"
 // @Param body body AddLessonRequest true "Lesson payload"
 // @Success 200 {object} Lesson
-// @Failure 400 {object} ErrorResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
+// @Failure 400,401,403,404 {object} ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses/{id}/lessons [post]
-// @id learningAddLesson
+// @ID learningAddLesson
 func (h *Handler) AddLesson(c *gin.Context) {
 	courseID := c.Param("id")
 	if _, _, ok := h.requireCourseOwnerOrAdmin(c, courseID); !ok {
@@ -744,8 +737,7 @@ func (h *Handler) AddLesson(c *gin.Context) {
 	}
 
 	var req AddLessonRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_request", Message: "SectionID, Title, and Type are required"})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -753,9 +745,9 @@ func (h *Handler) AddLesson(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, coursesdomain.ErrCourseNotFound), errors.Is(err, coursesdomain.ErrSectionNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "not_found", Message: err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, "not_found", "Resource not found")
 		default:
-			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "lesson_creation_failed", Message: err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "lesson_creation_failed", "Lesson creation failed")
 		}
 		return
 	}
@@ -766,6 +758,7 @@ func (h *Handler) AddLesson(c *gin.Context) {
 // UpdateLesson godoc
 // @Summary Update a lesson in course
 // @Description Updates a lesson's metadata, content, trial flag, or ordering (course owner or admin).
+// @Security SessionCookie
 // @Tags courses
 // @Accept json
 // @Produce json
@@ -773,12 +766,11 @@ func (h *Handler) AddLesson(c *gin.Context) {
 // @Param lessonId path string true "Lesson ID"
 // @Param body body UpdateLessonRequest true "Lesson update payload"
 // @Success 200 {object} Lesson
-// @Failure 400 {object} ErrorResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
+// @Failure 400,401,403,404 {object} ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses/{id}/lessons/{lessonId} [patch]
-// @id learningUpdateLesson
+// @ID learningUpdateLesson
 func (h *Handler) UpdateLesson(c *gin.Context) {
 	courseID := c.Param("id")
 	lessonID := c.Param("lessonId")
@@ -787,8 +779,7 @@ func (h *Handler) UpdateLesson(c *gin.Context) {
 	}
 
 	var req UpdateLessonRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_request", Message: "Invalid lesson update payload"})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -804,9 +795,9 @@ func (h *Handler) UpdateLesson(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, coursesdomain.ErrCourseNotFound), errors.Is(err, coursesdomain.ErrSectionNotFound), errors.Is(err, coursesdomain.ErrLessonNotFound):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "not_found", Message: err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, "not_found", "Resource not found")
 		default:
-			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "lesson_update_failed", Message: err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "lesson_update_failed", "Lesson update failed")
 		}
 		return
 	}
@@ -817,16 +808,17 @@ func (h *Handler) UpdateLesson(c *gin.Context) {
 // DeleteLesson godoc
 // @Summary Delete a lesson from course
 // @Description Deletes a lesson from a course (course owner or admin).
+// @Security SessionCookie
 // @Tags courses
 // @Produce json
 // @Param id path string true "Course ID"
 // @Param lessonId path string true "Lesson ID"
 // @Success 204 "No Content"
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
+// @Failure 401,403,404 {object} ErrorResponse
+// @Failure 500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses/{id}/lessons/{lessonId} [delete]
-// @id learningDeleteLesson
+// @ID learningDeleteLesson
 func (h *Handler) DeleteLesson(c *gin.Context) {
 	courseID := c.Param("id")
 	lessonID := c.Param("lessonId")
@@ -836,10 +828,10 @@ func (h *Handler) DeleteLesson(c *gin.Context) {
 
 	if err := h.store.DeleteLesson(c.Request.Context(), courseID, lessonID); err != nil {
 		if errors.Is(err, coursesdomain.ErrCourseNotFound) || errors.Is(err, coursesdomain.ErrLessonNotFound) {
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "lesson_not_found", Message: err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, "lesson_not_found", "Lesson not found")
 			return
 		}
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "lesson_delete_failed", Message: err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "lesson_delete_failed", "Lesson delete failed")
 		return
 	}
 
@@ -849,16 +841,16 @@ func (h *Handler) DeleteLesson(c *gin.Context) {
 // JoinFreeCourse godoc
 // @Summary Join a free course
 // @Description Enrolls authenticated user in a published free course.
+// @Security SessionCookie
 // @Tags courses
 // @Produce json
 // @Param id path string true "Course ID"
 // @Success 200 {object} Enrollment
-// @Failure 400 {object} ErrorResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 404 {object} ErrorResponse
-// @Failure 409 {object} ErrorResponse
+// @Failure 400,401,403,404,409 {object} ErrorResponse
+// @Failure 500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/courses/{id}/enrollments [post]
-// @id learningJoinFreeCourse
+// @ID learningJoinFreeCourse
 func (h *Handler) JoinFreeCourse(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
 	if !ok {
@@ -870,13 +862,13 @@ func (h *Handler) JoinFreeCourse(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, coursesdomain.ErrCourseNotFound), errors.Is(err, coursesdomain.ErrCourseUnpublished):
-			c.JSON(http.StatusNotFound, ErrorResponse{Error: "course_not_found", Message: err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, "course_not_found", "Course not found")
 		case errors.Is(err, coursesdomain.ErrCourseWithdrawn):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "course_withdrawn", Message: err.Error()})
+			httpapi.Fail(c, http.StatusConflict, "course_withdrawn", "Course has been withdrawn")
 		case errors.Is(err, coursesdomain.ErrAlreadyEnrolled):
-			c.JSON(http.StatusConflict, ErrorResponse{Error: "already_enrolled", Message: err.Error()})
+			httpapi.Fail(c, http.StatusConflict, "already_enrolled", "Already enrolled")
 		default:
-			c.JSON(http.StatusBadRequest, ErrorResponse{Error: "enroll_failed", Message: err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "enroll_failed", "Enroll failed")
 		}
 		return
 	}
@@ -887,13 +879,15 @@ func (h *Handler) JoinFreeCourse(c *gin.Context) {
 // ListMyCourses godoc
 // @Summary List current user enrolled and purchased courses
 // @Description Merges local free enrollments and commerce purchased entitlements with learning progress summaries.
+// @Security SessionCookie
 // @Tags courses
 // @Produce json
 // @Success 200 {array} MyCourseResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 503 {object} ErrorResponse
+// @Failure 401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/learning/me/courses [get]
-// @id learningListMyCourses
+// @ID learningListMyCourses
 func (h *Handler) ListMyCourses(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
 	if !ok {
@@ -902,7 +896,7 @@ func (h *Handler) ListMyCourses(c *gin.Context) {
 
 	enrollments, err := h.store.ListUserEnrollments(c.Request.Context(), p.UserID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "internal_error", Message: "Failed to load enrollments"})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Failed to load enrollments")
 		return
 	}
 
@@ -918,7 +912,7 @@ func (h *Handler) ListMyCourses(c *gin.Context) {
 	if h.entitlements != nil {
 		purchasedIDs, err := h.entitlements.ListActiveCourseIDs(c.Request.Context(), p.UserID)
 		if err != nil {
-			c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "entitlement_service_unavailable", Message: "Failed to load purchased entitlements"})
+			httpapi.Fail(c, http.StatusServiceUnavailable, "entitlement_service_unavailable", "Failed to load purchased entitlements")
 			return
 		}
 		for _, courseID := range purchasedIDs {

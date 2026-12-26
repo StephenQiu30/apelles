@@ -6,6 +6,7 @@ import (
 
 	"github.com/StephenQiu30/apelles/backend/internal/creation/application"
 	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -32,16 +33,16 @@ func (h *Handler) registerPolicyRoutes(workspace *gin.RouterGroup) {
 func writeAssetPolicyError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, application.ErrInvalidAssetDecision):
-		c.AbortWithStatusJSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_asset_decision"})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_asset_decision", "")
 	case errors.Is(err, application.ErrAssetPolicyConflict):
-		c.AbortWithStatusJSON(http.StatusConflict, ErrorResponse{Error: "asset_policy_conflict"})
+		httpapi.Fail(c, http.StatusConflict, "asset_policy_conflict", "")
 	default:
 		writeError(c, err)
 	}
 }
 
 // @Summary Get a version's current asset policy as the IP owner
-// @ID studioGetAssetPolicy
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
@@ -49,6 +50,9 @@ func writeAssetPolicyError(c *gin.Context, err error) {
 // @Param assetVersionId path string true "Asset version ID"
 // @Success 200 {object} domain.AssetPolicy
 // @Failure 401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioGetAssetPolicy
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/assets/{assetVersionId}/policy [get]
 func (h *Handler) getAssetPolicy(c *gin.Context) {
 	policy, err := h.policy.GetAssetPolicy(c.Request.Context(), workspaceActor(c), c.Param("ipId"), c.Param("assetVersionId"))
@@ -60,7 +64,7 @@ func (h *Handler) getAssetPolicy(c *gin.Context) {
 }
 
 // @Summary Approve, open or withdraw an asset use as the IP owner
-// @ID studioSetAssetPurpose
+// @Security SessionCookie
 // @Tags studio
 // @Accept json
 // @Produce json
@@ -70,10 +74,13 @@ func (h *Handler) getAssetPolicy(c *gin.Context) {
 // @Param body body SetAssetPurposeRequest true "Decision for one use"
 // @Success 200 {object} domain.AssetPolicy
 // @Failure 400,401,403,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioSetAssetPurpose
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/assets/{assetVersionId}/policy [put]
 func (h *Handler) setAssetPurpose(c *gin.Context) {
 	var req SetAssetPurposeRequest
-	if c.ShouldBindJSON(&req) != nil {
+	if httpapi.DecodeJSON(c, &req) != nil {
 		writeAssetPolicyError(c, application.ErrInvalidAssetDecision)
 		return
 	}
@@ -86,7 +93,7 @@ func (h *Handler) setAssetPurpose(c *gin.Context) {
 }
 
 // @Summary Read the asset version's licensing audit as the IP owner
-// @ID studioListAssetPolicyAudit
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
@@ -94,6 +101,9 @@ func (h *Handler) setAssetPurpose(c *gin.Context) {
 // @Param assetVersionId path string true "Asset version ID"
 // @Success 200 {object} AssetPolicyAuditResponse
 // @Failure 401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioListAssetPolicyAudit
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/assets/{assetVersionId}/policy/audit [get]
 func (h *Handler) listAssetPolicyAudit(c *gin.Context) {
 	items, err := h.policy.AssetPolicyAudit(c.Request.Context(), workspaceActor(c), c.Param("ipId"), c.Param("assetVersionId"))
@@ -105,7 +115,7 @@ func (h *Handler) listAssetPolicyAudit(c *gin.Context) {
 }
 
 // @Summary Verify a project member's current permission for one version and use
-// @ID studioAuthorizeAsset
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
@@ -114,6 +124,9 @@ func (h *Handler) listAssetPolicyAudit(c *gin.Context) {
 // @Param purpose query string true "Requested use" Enums(browse,production,public_browse,download,remix,publish)
 // @Success 200 {object} domain.AssetAuthorization
 // @Failure 400,401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioAuthorizeAsset
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/assets/{assetVersionId}/authorization [get]
 func (h *Handler) authorizeAsset(c *gin.Context) {
 	auth, err := h.policy.AuthorizeAsset(c.Request.Context(), workspaceActor(c), c.Param("ipId"), c.Param("assetVersionId"), c.Query("purpose"))

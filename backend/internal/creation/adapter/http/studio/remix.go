@@ -7,6 +7,7 @@ import (
 	"github.com/StephenQiu30/apelles/backend/internal/creation/application"
 	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
 	"github.com/StephenQiu30/apelles/backend/internal/identity"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -46,12 +47,7 @@ func (h *Handler) RegisterRemix(router gin.IRouter, repo application.Remixes, me
 	review.POST("/:submissionId/review", r.review)
 }
 func (r remixHandler) author(c *gin.Context) {
-	token, err := c.Cookie(identity.SessionCookieName)
-	if err != nil {
-		writeError(c, identity.ErrInvalidSession)
-		return
-	}
-	actor, err := r.sessions(c.Request.Context(), token)
+	actor, err := r.sessions.FromRequest(c.Request)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -65,19 +61,21 @@ func (r remixHandler) author(c *gin.Context) {
 }
 func remixError(c *gin.Context, err error) {
 	if errors.Is(err, domain.ErrDeliveryNotReady) {
-		c.JSON(409, ErrorResponse{"remix_asset_permission_changed"})
+		httpapi.Fail(c, 409, "remix_asset_permission_changed", "")
 		return
 	}
 	deliveryError(c, err)
 }
 
 // @Summary Read the current remix rules and permitted materials
-// @ID getRemixBrief
 // @Tags works
 // @Produce json
 // @Param workId path string true "Identifier"
 // @Success 200 {object} domain.RemixBrief
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID getRemixBrief
 // @Router /api/works/{workId}/remix/brief [get]
 func (r remixHandler) brief(c *gin.Context) {
 	b, err := r.repo.RemixBrief(c.Request.Context(), c.Param("workId"))
@@ -92,12 +90,15 @@ func (r remixHandler) brief(c *gin.Context) {
 }
 
 // @Summary Read my draft and submission history
-// @ID getMyRemix
+// @Security SessionCookie
 // @Tags works
 // @Produce json
 // @Param workId path string true "Identifier"
 // @Success 200 {object} domain.RemixDesk
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID getMyRemix
 // @Router /api/works/{workId}/remix/draft [get]
 func (r remixHandler) desk(c *gin.Context) {
 	d, err := r.repo.RemixDesk(c.Request.Context(), c.GetString("remixAuthor"), c.Param("workId"))
@@ -109,7 +110,7 @@ func (r remixHandler) desk(c *gin.Context) {
 }
 
 // @Summary Save a private storyboard draft
-// @ID saveMyRemix
+// @Security SessionCookie
 // @Tags works
 // @Produce json
 // @Param workId path string true "Identifier"
@@ -117,11 +118,14 @@ func (r remixHandler) desk(c *gin.Context) {
 // @Param body body RemixDraftRequest true "Request"
 // @Success 200 {object} domain.RemixDraft
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID saveMyRemix
 // @Router /api/works/{workId}/remix/draft [put]
 func (r remixHandler) save(c *gin.Context) {
 	var q RemixDraftRequest
-	if c.ShouldBindJSON(&q) != nil {
-		c.JSON(400, ErrorResponse{"invalid_remix"})
+	if httpapi.DecodeJSON(c, &q) != nil {
+		httpapi.Fail(c, 400, "invalid_remix", "")
 		return
 	}
 	d, err := r.repo.SaveRemix(c.Request.Context(), c.GetString("remixAuthor"), c.Param("workId"), domain.RemixDraft{Revision: q.Revision, ReleaseID: q.ReleaseID, AssetID: q.AssetID, Title: q.Title, Body: q.Body, Credit: q.Credit})
@@ -133,7 +137,7 @@ func (r remixHandler) save(c *gin.Context) {
 }
 
 // @Summary Submit the saved draft revision
-// @ID submitMyRemix
+// @Security SessionCookie
 // @Tags works
 // @Produce json
 // @Param workId path string true "Identifier"
@@ -141,11 +145,14 @@ func (r remixHandler) save(c *gin.Context) {
 // @Param body body SubmitDraftRequest true "Request"
 // @Success 204
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID submitMyRemix
 // @Router /api/works/{workId}/remix/submissions [post]
 func (r remixHandler) submit(c *gin.Context) {
 	var q SubmitDraftRequest
-	if c.ShouldBindJSON(&q) != nil {
-		c.JSON(400, ErrorResponse{"invalid_remix"})
+	if httpapi.DecodeJSON(c, &q) != nil {
+		httpapi.Fail(c, 400, "invalid_remix", "")
 		return
 	}
 	if err := r.repo.SubmitRemix(c.Request.Context(), c.GetString("remixAuthor"), c.Param("workId"), q.Revision); err != nil {
@@ -156,7 +163,7 @@ func (r remixHandler) submit(c *gin.Context) {
 }
 
 // @Summary List submitted versions for this work
-// @ID studioListRemixes
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Identifier"
@@ -164,6 +171,9 @@ func (r remixHandler) submit(c *gin.Context) {
 // @Param workId path string true "Identifier"
 // @Success 200 {array} domain.RemixSubmission
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioListRemixes
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/works/{workId}/remix-submissions [get]
 func (r remixHandler) queue(c *gin.Context) {
 	items, err := r.repo.ReviewList(c.Request.Context(), workspaceActor(c), c.Param("ipId"), c.Param("workId"))
@@ -175,7 +185,7 @@ func (r remixHandler) queue(c *gin.Context) {
 }
 
 // @Summary Review or publish a fixed submission
-// @ID studioReviewRemix
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Identifier"
@@ -186,11 +196,14 @@ func (r remixHandler) queue(c *gin.Context) {
 // @Param body body ReviewRemixRequest true "Request"
 // @Success 204
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioReviewRemix
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/works/{workId}/remix-submissions/{submissionId}/review [post]
 func (r remixHandler) review(c *gin.Context) {
 	var q ReviewRemixRequest
-	if c.ShouldBindJSON(&q) != nil {
-		c.JSON(400, ErrorResponse{"invalid_remix"})
+	if httpapi.DecodeJSON(c, &q) != nil {
+		httpapi.Fail(c, 400, "invalid_remix", "")
 		return
 	}
 	err := r.repo.ReviewRemix(c.Request.Context(), workspaceActor(c), c.Param("ipId"), c.Param("workId"), c.Param("submissionId"), q.Status, q.Feedback)
@@ -202,12 +215,14 @@ func (r remixHandler) review(c *gin.Context) {
 }
 
 // @Summary List published remixes with credits
-// @ID listPublishedRemixes
 // @Tags works
 // @Produce json
 // @Param workId path string true "Identifier"
 // @Success 200 {array} domain.PublicRemix
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID listPublishedRemixes
 // @Router /api/works/{workId}/remix/entries [get]
 func (r remixHandler) public(c *gin.Context) {
 	items, err := r.repo.PublicRemixes(c.Request.Context(), c.Param("workId"))
@@ -219,7 +234,7 @@ func (r remixHandler) public(c *gin.Context) {
 }
 
 // @Summary Read a licensed remix source
-// @ID readRemixSource
+// @Security SessionCookie
 // @Tags works
 // @Produce application/octet-stream
 // @Param workId path string true "Identifier"
@@ -227,6 +242,9 @@ func (r remixHandler) public(c *gin.Context) {
 // @Param assetId path string true "Identifier"
 // @Success 200 {file} file
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID readRemixSource
 // @Router /api/works/{workId}/remix/sources/{releaseId}/{assetId} [get]
 func (r remixHandler) source(c *gin.Context) {
 	o, err := r.repo.RemixObject(c.Request.Context(), c.Param("workId"), c.Param("releaseId"), c.Param("assetId"))

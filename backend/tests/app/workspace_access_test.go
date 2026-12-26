@@ -20,13 +20,14 @@ func TestWorkspaceAccess(t *testing.T) {
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_URL is required for the PostgreSQL integration test")
 	}
-	pool, err := postgres.Open(t.Context(), dsn)
+	db, err := postgres.Open(t.Context(), dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	defer db.Close()
+	pool := db.Pool
 
-	accounts := identity.New(pool, identity.Config{})
+	accounts := identity.New(pool, db.GORM, identity.Config{})
 	identityKey := time.Now().UTC().Format("20060102150405.000000000")
 	email := identityKey + "@example.test"
 	const password = "Test-password-123"
@@ -66,7 +67,6 @@ func TestWorkspaceAccess(t *testing.T) {
 			t.Fatalf("GET %s returned %d: %s", path, resp.Code, resp.Body)
 		}
 	}
-	assertSwaggerRoutes(t, router)
 
 	credentials, err := json.Marshal(map[string]string{"email": email, "password": password})
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/StephenQiu30/apelles/backend/internal/agent/application/knowledge"
 	"github.com/StephenQiu30/apelles/backend/internal/identity"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -32,18 +33,9 @@ func (h Handler) RegisterRoutes(router gin.IRouter) {
 }
 func (h Handler) auth(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
-	token, err := c.Cookie(identity.SessionCookieName)
-	if err != nil || token == "" {
-		fail(c, identity.ErrInvalidSession)
-		return
-	}
-	actor, err := h.Resolve(c.Request.Context(), token)
+	actor, err := h.Resolve.FromRequest(c.Request)
 	if err != nil {
 		fail(c, err)
-		return
-	}
-	if actor == nil {
-		fail(c, identity.ErrInvalidSession)
 		return
 	}
 	c.Set("knowledgeScope", knowledge.ProductionScope{WorkspaceID: c.Param("workspaceId"), IPID: c.Param("ipId"), UserID: actor.ID})
@@ -59,6 +51,11 @@ func scope(c *gin.Context, work string) knowledge.ProductionScope {
 
 type Error struct {
 	Code string `json:"code" binding:"required"`
+	httpapi.ErrorResponse
+}
+
+func writeError(c *gin.Context, status int, code string) {
+	c.AbortWithStatusJSON(status, Error{Code: code, ErrorResponse: httpapi.NewError(c, code, "")})
 }
 
 func fail(c *gin.Context, err error) {
@@ -71,7 +68,7 @@ func fail(c *gin.Context, err error) {
 	case errors.Is(err, knowledge.ErrEvidenceInvalid):
 		status, code = 400, "invalid_evidence_request"
 	}
-	c.AbortWithStatusJSON(status, Error{code})
+	writeError(c, status, code)
 }
 
 type EvidenceSearchRequest struct {
@@ -87,7 +84,7 @@ type SourceGrantRequest struct {
 }
 
 // @Summary Search authorized production knowledge
-// @ID studioSearchEvidence
+// @Security SessionCookie
 // @Tags studio
 // @Accept json
 // @Produce json
@@ -96,10 +93,13 @@ type SourceGrantRequest struct {
 // @Param request body EvidenceSearchRequest true "Query"
 // @Success 200 {object} knowledge.EvidenceResult
 // @Failure 400,401,403,503 {object} Error
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioSearchEvidence
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/knowledge/search [post]
 func (h Handler) search(c *gin.Context) {
 	var in EvidenceSearchRequest
-	if c.ShouldBindJSON(&in) != nil {
+	if httpapi.DecodeJSON(c, &in) != nil {
 		fail(c, knowledge.ErrEvidenceInvalid)
 		return
 	}
@@ -112,7 +112,7 @@ func (h Handler) search(c *gin.Context) {
 }
 
 // @Summary Open an exact production evidence location
-// @ID studioReadEvidence
+// @Security SessionCookie
 // @Tags studio
 // @Accept json
 // @Produce json
@@ -121,10 +121,13 @@ func (h Handler) search(c *gin.Context) {
 // @Param request body EvidenceReadRequest true "Version and location"
 // @Success 200 {object} knowledge.ProductionEvidence
 // @Failure 400,401,403,503 {object} Error
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioReadEvidence
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/knowledge/read [post]
 func (h Handler) read(c *gin.Context) {
 	var in EvidenceReadRequest
-	if c.ShouldBindJSON(&in) != nil {
+	if httpapi.DecodeJSON(c, &in) != nil {
 		fail(c, knowledge.ErrEvidenceInvalid)
 		return
 	}
@@ -137,13 +140,16 @@ func (h Handler) read(c *gin.Context) {
 }
 
 // @Summary Inspect production source version processing
-// @ID studioListEvidenceSources
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace"
 // @Param ipId path string true "IP"
 // @Success 200 {object} knowledge.SourceStatuses
 // @Failure 401,403,503 {object} Error
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioListEvidenceSources
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/knowledge/sources [get]
 func (h Handler) sources(c *gin.Context) {
 	out, err := h.RAG.Statuses(c.Request.Context(), scope(c, ""))
@@ -155,7 +161,7 @@ func (h Handler) sources(c *gin.Context) {
 }
 
 // @Summary Grant or withdraw one text version for a single purpose
-// @ID studioSetEvidenceGrant
+// @Security SessionCookie
 // @Tags studio
 // @Accept json
 // @Produce json
@@ -167,10 +173,13 @@ func (h Handler) sources(c *gin.Context) {
 // @Param request body SourceGrantRequest true "Permission"
 // @Success 204
 // @Failure 400,401,403,503 {object} Error
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioSetEvidenceGrant
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/knowledge/sources/{sourceId}/versions/{versionId}/purposes/{purpose} [put]
 func (h Handler) grant(c *gin.Context) {
 	var in SourceGrantRequest
-	if c.ShouldBindJSON(&in) != nil {
+	if httpapi.DecodeJSON(c, &in) != nil {
 		fail(c, knowledge.ErrEvidenceInvalid)
 		return
 	}
@@ -182,7 +191,7 @@ func (h Handler) grant(c *gin.Context) {
 }
 
 // @Summary Retry indexing a failed source version
-// @ID studioRetryEvidenceIndex
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace"
@@ -191,6 +200,9 @@ func (h Handler) grant(c *gin.Context) {
 // @Param versionId path string true "Version"
 // @Success 204
 // @Failure 400,401,403,503 {object} Error
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioRetryEvidenceIndex
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/knowledge/sources/{sourceId}/versions/{versionId}/retry [post]
 func (h Handler) retry(c *gin.Context) {
 	if err := h.RAG.Retry(c.Request.Context(), scope(c, ""), c.Param("sourceId"), c.Param("versionId")); err != nil {
@@ -205,18 +217,9 @@ func (h Handler) publishedAuth(purpose string) gin.HandlerFunc {
 		c.Header("Cache-Control", "private, no-store")
 		user := ""
 		if purpose == "remix" {
-			token, err := c.Cookie(identity.SessionCookieName)
-			if err != nil || token == "" {
-				fail(c, identity.ErrInvalidSession)
-				return
-			}
-			actor, err := h.Resolve(c.Request.Context(), token)
+			actor, err := h.Resolve.FromRequest(c.Request)
 			if err != nil {
 				fail(c, err)
-				return
-			}
-			if actor == nil {
-				fail(c, identity.ErrInvalidSession)
 				return
 			}
 			if !actor.EmailVerified {
@@ -236,7 +239,6 @@ func (h Handler) publishedAuth(purpose string) gin.HandlerFunc {
 }
 
 // @Summary Search public work evidence
-// @ID workPublicSearchEvidence
 // @Tags works
 // @Accept json
 // @Produce json
@@ -244,11 +246,13 @@ func (h Handler) publishedAuth(purpose string) gin.HandlerFunc {
 // @Param request body EvidenceSearchRequest true "Evidence request"
 // @Success 200 {object} knowledge.EvidenceResult
 // @Failure 400,401,403,503 {object} Error
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID workPublicSearchEvidence
 // @Router /api/works/{workId}/knowledge/search [post]
 func (h Handler) publicSearch(c *gin.Context) { h.search(c) }
 
 // @Summary Read public work evidence
-// @ID workPublicReadEvidence
 // @Tags works
 // @Accept json
 // @Produce json
@@ -256,11 +260,14 @@ func (h Handler) publicSearch(c *gin.Context) { h.search(c) }
 // @Param request body EvidenceReadRequest true "Evidence request"
 // @Success 200 {object} knowledge.ProductionEvidence
 // @Failure 400,401,403,503 {object} Error
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID workPublicReadEvidence
 // @Router /api/works/{workId}/knowledge/read [post]
 func (h Handler) publicRead(c *gin.Context) { h.read(c) }
 
 // @Summary Search remix work evidence
-// @ID workRemixSearchEvidence
+// @Security SessionCookie
 // @Tags works
 // @Accept json
 // @Produce json
@@ -268,11 +275,14 @@ func (h Handler) publicRead(c *gin.Context) { h.read(c) }
 // @Param request body EvidenceSearchRequest true "Evidence request"
 // @Success 200 {object} knowledge.EvidenceResult
 // @Failure 400,401,403,503 {object} Error
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID workRemixSearchEvidence
 // @Router /api/works/{workId}/remix/knowledge/search [post]
 func (h Handler) remixSearch(c *gin.Context) { h.search(c) }
 
 // @Summary Read remix work evidence
-// @ID workRemixReadEvidence
+// @Security SessionCookie
 // @Tags works
 // @Accept json
 // @Produce json
@@ -280,5 +290,8 @@ func (h Handler) remixSearch(c *gin.Context) { h.search(c) }
 // @Param request body EvidenceReadRequest true "Evidence request"
 // @Success 200 {object} knowledge.ProductionEvidence
 // @Failure 400,401,403,503 {object} Error
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID workRemixReadEvidence
 // @Router /api/works/{workId}/remix/knowledge/read [post]
 func (h Handler) remixRead(c *gin.Context) { h.read(c) }

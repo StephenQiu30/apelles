@@ -11,6 +11,7 @@ import (
 	postsapp "github.com/StephenQiu30/apelles/backend/internal/community/application/posts"
 	interactiondomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/interaction"
 	postsdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/posts"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -46,7 +47,7 @@ func (h *Handler) verifyCourseAccess(ctx context.Context, courseID, userID strin
 
 func (h *Handler) validateTargetAccess(c *gin.Context, userID, targetType, targetID string) bool {
 	if h.postStore == nil {
-		c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "internal_error", Message: "post store unavailable"})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "post store unavailable")
 		return false
 	}
 
@@ -55,55 +56,55 @@ func (h *Handler) validateTargetAccess(c *gin.Context, userID, targetType, targe
 	case "post":
 		p, err := h.postStore.GetPost(c.Request.Context(), targetID)
 		if err != nil {
-			c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "target_not_found", Message: "target post not found"})
+			httpapi.Fail(c, http.StatusNotFound, "target_not_found", "target post not found")
 			return false
 		}
 		if p.Status == postsdomain.StatusDeleted {
-			c.JSON(http.StatusGone, authhttp.ErrorResponse{Error: "target_deleted", Message: "作者已删除，无法互动"})
+			httpapi.Fail(c, http.StatusGone, "target_deleted", "作者已删除，无法互动")
 			return false
 		}
 		if p.Status == postsdomain.StatusHidden {
-			c.JSON(http.StatusGone, authhttp.ErrorResponse{Error: "target_hidden", Message: "内容已隐藏，无法互动"})
+			httpapi.Fail(c, http.StatusGone, "target_hidden", "内容已隐藏，无法互动")
 			return false
 		}
 		if p.Status != postsdomain.StatusPublished {
-			c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "target_not_found", Message: "target post unavailable"})
+			httpapi.Fail(c, http.StatusNotFound, "target_not_found", "target post unavailable")
 			return false
 		}
 		post = p
 	case "comment":
 		cmt, err := h.postStore.GetComment(c.Request.Context(), targetID)
 		if err != nil {
-			c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "target_not_found", Message: "target comment not found"})
+			httpapi.Fail(c, http.StatusNotFound, "target_not_found", "target comment not found")
 			return false
 		}
 		if cmt.Status == postsdomain.StatusDeleted || cmt.Status == postsdomain.StatusHidden || cmt.Status != postsdomain.StatusPublished {
-			c.JSON(http.StatusGone, authhttp.ErrorResponse{Error: "target_unavailable", Message: "target comment is no longer available"})
+			httpapi.Fail(c, http.StatusGone, "target_unavailable", "target comment is no longer available")
 			return false
 		}
 		p, err := h.postStore.GetPost(c.Request.Context(), cmt.PostID)
 		if err != nil || p.Status != postsdomain.StatusPublished {
-			c.JSON(http.StatusGone, authhttp.ErrorResponse{Error: "target_unavailable", Message: "parent post is no longer available"})
+			httpapi.Fail(c, http.StatusGone, "target_unavailable", "parent post is no longer available")
 			return false
 		}
 		post = p
 	default:
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_target_type", Message: interactiondomain.ErrInvalidTargetType.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_target_type", interactiondomain.ErrInvalidTargetType.Error())
 		return false
 	}
 
 	if post.Scope == postsdomain.ScopeCourse {
 		if userID == "" {
-			c.JSON(http.StatusForbidden, authhttp.ErrorResponse{Error: "course_access_denied", Message: "current course access is required"})
+			httpapi.Fail(c, http.StatusForbidden, "course_access_denied", "current course access is required")
 			return false
 		}
 		allowed, err := h.verifyCourseAccess(c.Request.Context(), post.CourseID, userID)
 		if err != nil {
-			c.JSON(http.StatusServiceUnavailable, authhttp.ErrorResponse{Error: "course_access_unavailable", Message: "course access check unavailable"})
+			httpapi.Fail(c, http.StatusServiceUnavailable, "course_access_unavailable", "course access check unavailable")
 			return false
 		}
 		if !allowed {
-			c.JSON(http.StatusForbidden, authhttp.ErrorResponse{Error: "course_access_denied", Message: "current course access is required"})
+			httpapi.Fail(c, http.StatusForbidden, "course_access_denied", "current course access is required")
 			return false
 		}
 	}
@@ -111,18 +112,17 @@ func (h *Handler) validateTargetAccess(c *gin.Context, userID, targetType, targe
 }
 
 // SetReaction sets or toggles mutually exclusive like/dislike feedback on a post or comment.
-// @ID communitySetReaction
 // @Summary Set or toggle like/dislike reaction
+// @Security SessionCookie
 // @Tags Community
 // @Accept json
 // @Produce json
 // @Param request body SetReactionRequest true "Reaction payload"
 // @Success 200 {object} interactiondomain.ReactionSummary
-// @Failure 400 {object} authhttp.ErrorResponse
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
-// @Failure 404 {object} authhttp.ErrorResponse
-// @Failure 410 {object} authhttp.ErrorResponse
+// @Failure 400,401,403,404,410 {object} authhttp.ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communitySetReaction
 // @Router /api/community/reactions [put]
 func (h *Handler) SetReaction(c *gin.Context) {
 	actor, ok := authhttp.RequireVerified(c, h.resolver)
@@ -131,8 +131,7 @@ func (h *Handler) SetReaction(c *gin.Context) {
 	}
 
 	var req SetReactionRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_request", Message: err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -141,11 +140,11 @@ func (h *Handler) SetReaction(c *gin.Context) {
 	val := interactiondomain.ReactionValue(strings.TrimSpace(req.Value))
 
 	if targetType != "post" && targetType != "comment" {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_target_type", Message: interactiondomain.ErrInvalidTargetType.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_target_type", interactiondomain.ErrInvalidTargetType.Error())
 		return
 	}
 	if !interactiondomain.IsValidReactionValue(val) {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_reaction_value", Message: interactiondomain.ErrInvalidReactionValue.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_reaction_value", interactiondomain.ErrInvalidReactionValue.Error())
 		return
 	}
 
@@ -155,7 +154,7 @@ func (h *Handler) SetReaction(c *gin.Context) {
 
 	summary, err := h.store.SetReaction(c.Request.Context(), actor.UserID, targetType, targetID, val)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "reaction_failed", Message: err.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "reaction_failed", "Reaction failed")
 		return
 	}
 
@@ -163,28 +162,27 @@ func (h *Handler) SetReaction(c *gin.Context) {
 }
 
 // GetReaction returns reaction counts and the viewer's reaction state for an accessible target.
-// @ID communityGetReaction
 // @Summary Get reaction summary for target
+// @Description Guests can see counts for public posts. Comment reactions require a session.
 // @Tags Community
 // @Produce json
 // @Param targetType query string true "Target type: post or comment"
 // @Param targetId query string true "Target ID"
 // @Success 200 {object} interactiondomain.ReactionSummary
-// @Failure 400 {object} authhttp.ErrorResponse
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
-// @Failure 404 {object} authhttp.ErrorResponse
-// @Failure 410 {object} authhttp.ErrorResponse
+// @Failure 400,401,403,404,410 {object} authhttp.ErrorResponse
+// @Failure 500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityGetReaction
 // @Router /api/community/reactions [get]
 func (h *Handler) GetReaction(c *gin.Context) {
 	targetType := strings.TrimSpace(c.Query("targetType"))
 	targetID := strings.TrimSpace(c.Query("targetId"))
 	if targetType != "post" && targetType != "comment" {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_target_type", Message: interactiondomain.ErrInvalidTargetType.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_target_type", interactiondomain.ErrInvalidTargetType.Error())
 		return
 	}
 	if targetID == "" {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_request", Message: "targetId is required"})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_request", "targetId is required")
 		return
 	}
 
@@ -203,7 +201,7 @@ func (h *Handler) GetReaction(c *gin.Context) {
 
 	// Comments are protected behind login; guests may only inspect public global post reaction counts.
 	if targetType == "comment" && viewerID == "" {
-		c.JSON(http.StatusUnauthorized, authhttp.ErrorResponse{Error: "unauthorized", Message: "authentication required to inspect comment reactions"})
+		httpapi.Fail(c, http.StatusUnauthorized, "unauthorized", "authentication required to inspect comment reactions")
 		return
 	}
 
@@ -213,7 +211,7 @@ func (h *Handler) GetReaction(c *gin.Context) {
 
 	summary, err := h.store.GetReaction(c.Request.Context(), viewerID, targetType, targetID)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "reaction_failed", Message: err.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "reaction_failed", "Reaction failed")
 		return
 	}
 
@@ -221,18 +219,17 @@ func (h *Handler) GetReaction(c *gin.Context) {
 }
 
 // SetFavorite bookmarks or unbookmarks an accessible post. Comments and non-post targets are rejected.
-// @ID communitySetFavorite
 // @Summary Bookmark or unbookmark a post
+// @Security SessionCookie
 // @Tags Community
 // @Accept json
 // @Produce json
 // @Param request body SetFavoriteRequest true "Favorite payload"
 // @Success 200 {object} FavoriteResponse
-// @Failure 400 {object} authhttp.ErrorResponse
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
-// @Failure 404 {object} authhttp.ErrorResponse
-// @Failure 410 {object} authhttp.ErrorResponse
+// @Failure 400,401,403,404,410 {object} authhttp.ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communitySetFavorite
 // @Router /api/community/favorites [put]
 func (h *Handler) SetFavorite(c *gin.Context) {
 	actor, ok := authhttp.RequireVerified(c, h.resolver)
@@ -241,14 +238,13 @@ func (h *Handler) SetFavorite(c *gin.Context) {
 	}
 
 	var req SetFavoriteRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_request", Message: err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
 	targetType := strings.TrimSpace(req.TargetType)
 	if targetType != "" && targetType != "post" {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "favorite_post_only", Message: interactiondomain.ErrFavoritePostOnly.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "favorite_post_only", interactiondomain.ErrFavoritePostOnly.Error())
 		return
 	}
 
@@ -257,48 +253,48 @@ func (h *Handler) SetFavorite(c *gin.Context) {
 		postID = strings.TrimSpace(req.TargetID)
 	}
 	if postID == "" {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_request", Message: "postId is required"})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_request", "postId is required")
 		return
 	}
 
 	if h.postStore == nil {
-		c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "internal_error", Message: "post store unavailable"})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "post store unavailable")
 		return
 	}
 
 	// Reject comment IDs explicitly with ErrFavoritePostOnly.
 	if _, err := h.postStore.GetComment(c.Request.Context(), postID); err == nil {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "favorite_post_only", Message: interactiondomain.ErrFavoritePostOnly.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "favorite_post_only", interactiondomain.ErrFavoritePostOnly.Error())
 		return
 	}
 
 	post, err := h.postStore.GetPost(c.Request.Context(), postID)
 	if err != nil {
-		c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "post_not_found", Message: "post not found"})
+		httpapi.Fail(c, http.StatusNotFound, "post_not_found", "post not found")
 		return
 	}
 
 	if req.Saved {
 		if post.Status == postsdomain.StatusDeleted {
-			c.JSON(http.StatusGone, authhttp.ErrorResponse{Error: "post_deleted", Message: "作者已删除，无法收藏"})
+			httpapi.Fail(c, http.StatusGone, "post_deleted", "作者已删除，无法收藏")
 			return
 		}
 		if post.Status == postsdomain.StatusHidden {
-			c.JSON(http.StatusGone, authhttp.ErrorResponse{Error: "post_hidden", Message: "内容已隐藏，无法收藏"})
+			httpapi.Fail(c, http.StatusGone, "post_hidden", "内容已隐藏，无法收藏")
 			return
 		}
 		if post.Status != postsdomain.StatusPublished {
-			c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "post_not_found", Message: "post unavailable"})
+			httpapi.Fail(c, http.StatusNotFound, "post_not_found", "post unavailable")
 			return
 		}
 		if post.Scope == postsdomain.ScopeCourse {
 			allowed, err := h.verifyCourseAccess(c.Request.Context(), post.CourseID, actor.UserID)
 			if err != nil {
-				c.JSON(http.StatusServiceUnavailable, authhttp.ErrorResponse{Error: "course_access_unavailable", Message: "course access check unavailable"})
+				httpapi.Fail(c, http.StatusServiceUnavailable, "course_access_unavailable", "course access check unavailable")
 				return
 			}
 			if !allowed {
-				c.JSON(http.StatusForbidden, authhttp.ErrorResponse{Error: "course_access_denied", Message: "current course access is required to bookmark course discussions"})
+				httpapi.Fail(c, http.StatusForbidden, "course_access_denied", "current course access is required to bookmark course discussions")
 				return
 			}
 		}
@@ -306,7 +302,7 @@ func (h *Handler) SetFavorite(c *gin.Context) {
 
 	saved, err := h.store.SetFavorite(c.Request.Context(), actor.UserID, postID, req.Saved)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "favorite_failed", Message: err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "favorite_failed", "Favorite failed")
 		return
 	}
 
@@ -317,14 +313,16 @@ func (h *Handler) SetFavorite(c *gin.Context) {
 }
 
 // GetFavoriteStatus checks whether the current authenticated user has bookmarked a post.
-// @ID communityGetFavoriteStatus
 // @Summary Check if current user bookmarked a post
+// @Security SessionCookie
 // @Tags Community
 // @Produce json
 // @Param postId path string true "Post ID"
 // @Success 200 {object} FavoriteResponse
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
+// @Failure 401,403 {object} authhttp.ErrorResponse
+// @Failure 500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityGetFavoriteStatus
 // @Router /api/community/favorites/{postId} [get]
 func (h *Handler) GetFavoriteStatus(c *gin.Context) {
 	actor, ok := authhttp.RequireAuthenticated(c, h.resolver)
@@ -335,7 +333,7 @@ func (h *Handler) GetFavoriteStatus(c *gin.Context) {
 	postID := strings.TrimSpace(c.Param("postId"))
 	saved, err := h.store.IsFavorited(c.Request.Context(), actor.UserID, postID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "favorite_failed", Message: err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "favorite_failed", "Favorite failed")
 		return
 	}
 
@@ -346,13 +344,15 @@ func (h *Handler) GetFavoriteStatus(c *gin.Context) {
 }
 
 // ListMyFavorites returns the current user's bookmarked post IDs.
-// @ID communityListMyFavorites
 // @Summary List current user bookmarked post IDs
+// @Security SessionCookie
 // @Tags Community
 // @Produce json
 // @Success 200 {array} string
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
+// @Failure 401,403 {object} authhttp.ErrorResponse
+// @Failure 500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityListMyFavorites
 // @Router /api/community/me/favorites [get]
 func (h *Handler) ListMyFavorites(c *gin.Context) {
 	actor, ok := authhttp.RequireAuthenticated(c, h.resolver)
@@ -362,7 +362,7 @@ func (h *Handler) ListMyFavorites(c *gin.Context) {
 
 	postIDs, err := h.store.ListUserFavorites(c.Request.Context(), actor.UserID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "favorite_failed", Message: err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "favorite_failed", "Favorite failed")
 		return
 	}
 

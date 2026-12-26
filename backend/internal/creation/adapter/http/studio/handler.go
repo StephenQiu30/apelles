@@ -3,13 +3,13 @@ package studio
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/StephenQiu30/apelles/backend/internal/creation/application"
 	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
 	"github.com/StephenQiu30/apelles/backend/internal/identity"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -30,13 +30,14 @@ func NewHandler(workspace *application.Access, projects *application.Projects, c
 
 // access returns the authenticated user's role for the requested workspace.
 // @Summary Check current user's workspace access
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
 // @Success 200 {object} AccessResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 503 {object} ErrorResponse
+// @Failure 401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/studio/workspaces/{workspaceId}/access [get]
 // @ID studioGetWorkspaceAccess
 func (h *Handler) access(c *gin.Context) {
@@ -50,8 +51,8 @@ func workspaceActor(c *gin.Context) domain.WorkspaceActor {
 
 func (h *Handler) authorize(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	token, err := c.Cookie(identity.SessionCookieName)
-	if err != nil || token == "" {
+	token := identity.SessionToken(c.Request)
+	if token == "" {
 		writeError(c, identity.ErrInvalidSession)
 		return
 	}
@@ -90,8 +91,5 @@ func writeError(c *gin.Context, err error) {
 	case errors.Is(err, application.ErrIdentityUnavailable):
 		code = "identity_unavailable"
 	}
-	if status == http.StatusServiceUnavailable {
-		slog.ErrorContext(c.Request.Context(), "studio request failed", "error", err)
-	}
-	c.AbortWithStatusJSON(status, ErrorResponse{Error: code})
+	httpapi.Fail(c, status, code, "")
 }

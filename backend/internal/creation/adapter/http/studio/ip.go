@@ -4,18 +4,20 @@ import (
 	"net/http"
 
 	"github.com/StephenQiu30/apelles/backend/internal/creation/application"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
 // @Summary List visible IP projects
-// @ID studioListIPs
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
 // @Success 200 {object} IPList
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 503 {object} ErrorResponse
+// @Failure 401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioListIPs
 // @Router /api/studio/workspaces/{workspaceId}/ips [get]
 func (h *Handler) listIPs(c *gin.Context) {
 	actor := workspaceActor(c)
@@ -28,21 +30,21 @@ func (h *Handler) listIPs(c *gin.Context) {
 }
 
 // @Summary Create an IP project
-// @ID studioCreateIP
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
 // @Accept json
 // @Param body body CreateIPRequest true "New project"
-// @Failure 400 {object} ErrorResponse
 // @Success 201 {object} domain.IP
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 503 {object} ErrorResponse
+// @Failure 400,401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioCreateIP
 // @Router /api/studio/workspaces/{workspaceId}/ips [post]
 func (h *Handler) createIP(c *gin.Context) {
 	var req CreateIPRequest
-	if c.ShouldBindJSON(&req) != nil {
+	if httpapi.DecodeJSON(c, &req) != nil {
 		writeError(c, application.ErrInvalidTitle)
 		return
 	}
@@ -55,15 +57,16 @@ func (h *Handler) createIP(c *gin.Context) {
 }
 
 // @Summary Get project details
-// @ID studioGetIP
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
 // @Param ipId path string true "IP ID"
 // @Success 200 {object} IPDetail
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 503 {object} ErrorResponse
+// @Failure 401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioGetIP
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId} [get]
 func (h *Handler) getIP(c *gin.Context) {
 	ip, members, err := h.projects.Detail(c.Request.Context(), workspaceActor(c), c.Param("ipId"))
@@ -75,32 +78,34 @@ func (h *Handler) getIP(c *gin.Context) {
 }
 
 // @Summary Assign a workspace member to an IP
-// @ID studioAssignIPMember
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
 // @Param ipId path string true "IP ID"
 // @Param userId path string true "Workspace member ID"
 // @Success 204
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 503 {object} ErrorResponse
+// @Failure 401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioAssignIPMember
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/members/{userId} [put]
 func (h *Handler) assignMember(c *gin.Context) {
 	h.setMember(c, true)
 }
 
 // @Summary Revoke a member from an IP
-// @ID studioRevokeIPMember
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
 // @Param ipId path string true "IP ID"
 // @Param userId path string true "Workspace member ID"
 // @Success 204
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 503 {object} ErrorResponse
+// @Failure 401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioRevokeIPMember
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/members/{userId} [delete]
 func (h *Handler) revokeMember(c *gin.Context) {
 	h.setMember(c, false)

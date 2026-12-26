@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	authhttp "github.com/StephenQiu30/apelles/backend/internal/learning/adapter/http/auth"
 	mediaapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/media"
 	mediadomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/media"
@@ -56,21 +57,18 @@ func NewHandler(store mediaapp.Store, resolver LessonResolver, checker CourseAcc
 }
 
 // CreateUpload initiates a controlled media upload session.
-// @ID learningCreateUpload
 // @Summary Initiate direct video upload
 // @Description Creates a short-lived direct upload slot enforcing MP4, <=2GiB, max 2 concurrent uploads (course owner or admin).
+// @Security SessionCookie
 // @Tags Media
 // @Accept json
 // @Produce json
 // @Param id path string true "Lesson ID"
 // @Param request body CreateUploadRequest true "Upload metadata"
 // @Success 201 {object} UploadSessionResponse
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 413 {object} map[string]string
-// @Failure 429 {object} map[string]string
+// @Failure 400,401,403,404,413,429,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID learningCreateUpload
 // @Router /api/learning/lessons/{id}/uploads [post]
 func (h *Handler) CreateUpload(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
@@ -78,25 +76,24 @@ func (h *Handler) CreateUpload(c *gin.Context) {
 		return
 	}
 	if !p.IsInstructorOrAdmin() {
-		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": "Instructor or admin role required"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "Instructor or admin role required")
 		return
 	}
 
 	lessonID := c.Param("id")
 	var req CreateUploadRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "message": err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
 	if h.lessonResolver != nil {
 		lctx, err := h.lessonResolver(c.Request.Context(), lessonID)
 		if err != nil || lctx == nil || lctx.CourseID != req.CourseID {
-			c.JSON(http.StatusNotFound, gin.H{"error": "lesson_not_found", "message": "Lesson not found in specified course"})
+			httpapi.Fail(c, http.StatusNotFound, "lesson_not_found", "Lesson not found in specified course")
 			return
 		}
 		if !p.IsAdmin() && lctx.OwnerID != p.UserID {
-			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": "You do not own this course"})
+			httpapi.Fail(c, http.StatusForbidden, "forbidden", "You do not own this course")
 			return
 		}
 	}
@@ -105,13 +102,13 @@ func (h *Handler) CreateUpload(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, mediadomain.ErrFileTooLarge):
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "file_too_large", "message": err.Error()})
+			httpapi.Fail(c, http.StatusRequestEntityTooLarge, "file_too_large", "File too large")
 		case errors.Is(err, mediadomain.ErrMaxConcurrentUploads):
-			c.JSON(http.StatusTooManyRequests, gin.H{"error": "max_concurrent_uploads", "message": err.Error()})
+			httpapi.Fail(c, http.StatusTooManyRequests, "max_concurrent_uploads", "Too many concurrent uploads")
 		case errors.Is(err, mediadomain.ErrPermissionDenied):
-			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": err.Error()})
+			httpapi.Fail(c, http.StatusForbidden, "forbidden", "Permission denied")
 		default:
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_upload", "message": err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "invalid_upload", "Invalid upload")
 		}
 		return
 	}
@@ -120,22 +117,19 @@ func (h *Handler) CreateUpload(c *gin.Context) {
 }
 
 // CompleteUpload verifies uploaded media and creates a ready/failed media version.
-// @ID learningCompleteUpload
 // @Summary Complete media upload and trigger validation/packaging
 // @Description Validates MP4, H.264, duration <=120m, long side <=1920, short side <=1080, fps <=30 (session owner or admin).
+// @Security SessionCookie
 // @Tags Media
 // @Accept json
 // @Produce json
 // @Param id path string true "Upload ID"
 // @Param request body CompleteUploadRequest true "Probed media data"
 // @Success 200 {object} MediaVersionResponse
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 409 {object} map[string]string
-// @Failure 410 {object} map[string]string
+// @Failure 400,401,403,404,409,410,413,500,503 {object} httpapi.ErrorResponse
 // @Failure 422 {object} MediaVersionResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID learningCompleteUpload
 // @Router /api/learning/uploads/{id}/completion [post]
 func (h *Handler) CompleteUpload(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
@@ -143,14 +137,13 @@ func (h *Handler) CompleteUpload(c *gin.Context) {
 		return
 	}
 	if !p.IsInstructorOrAdmin() {
-		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": "Instructor or admin role required"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "Instructor or admin role required")
 		return
 	}
 
 	uploadID := c.Param("id")
 	var req CompleteUploadRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "message": err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -168,19 +161,19 @@ func (h *Handler) CompleteUpload(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, mediadomain.ErrUploadNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": "upload_not_found", "message": err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, "upload_not_found", "Upload not found")
 		case errors.Is(err, mediadomain.ErrPermissionDenied):
-			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": err.Error()})
+			httpapi.Fail(c, http.StatusForbidden, "forbidden", "Permission denied")
 		case errors.Is(err, mediadomain.ErrUploadExpired), errors.Is(err, mediadomain.ErrUploadCancelled):
-			c.JSON(http.StatusGone, gin.H{"error": "upload_unavailable", "message": err.Error()})
+			httpapi.Fail(c, http.StatusGone, "upload_unavailable", "Upload unavailable")
 		case errors.Is(err, mediadomain.ErrIdempotencyConflict):
-			c.JSON(http.StatusConflict, gin.H{"error": "idempotency_conflict", "message": err.Error()})
+			httpapi.Fail(c, http.StatusConflict, "idempotency_conflict", "Request key already used for another operation")
 		default:
 			if version != nil {
 				c.JSON(http.StatusUnprocessableEntity, versionToResponse(version))
 				return
 			}
-			c.JSON(http.StatusBadRequest, gin.H{"error": "validation_failed", "message": err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "validation_failed", "Invalid input")
 		}
 		return
 	}
@@ -189,15 +182,15 @@ func (h *Handler) CompleteUpload(c *gin.Context) {
 }
 
 // GetUpload returns the current state of an upload session.
-// @ID learningGetUpload
 // @Summary Get upload session status
+// @Security SessionCookie
 // @Tags Media
 // @Produce json
 // @Param id path string true "Upload ID"
 // @Success 200 {object} UploadSessionResponse
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
+// @Failure 401,403,404,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID learningGetUpload
 // @Router /api/learning/uploads/{id} [get]
 func (h *Handler) GetUpload(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
@@ -205,34 +198,33 @@ func (h *Handler) GetUpload(c *gin.Context) {
 		return
 	}
 	if !p.IsInstructorOrAdmin() {
-		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": "Instructor or admin role required"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "Instructor or admin role required")
 		return
 	}
 
 	uploadID := c.Param("id")
 	session, err := h.store.GetUpload(c.Request.Context(), uploadID)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "upload_not_found", "message": err.Error()})
+		httpapi.Fail(c, http.StatusNotFound, "upload_not_found", "Upload not found")
 		return
 	}
 	if !p.IsAdmin() && session.InstructorID != p.UserID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": "You do not own this upload session"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "You do not own this upload session")
 		return
 	}
 	c.JSON(http.StatusOK, sessionToResponse(session))
 }
 
 // CancelUpload aborts an active upload session.
-// @ID learningCancelUpload
 // @Summary Cancel active upload session
+// @Security SessionCookie
 // @Tags Media
 // @Produce json
 // @Param id path string true "Upload ID"
 // @Success 204
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 409 {object} map[string]string
+// @Failure 401,403,404,409,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID learningCancelUpload
 // @Router /api/learning/uploads/{id} [delete]
 func (h *Handler) CancelUpload(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
@@ -240,7 +232,7 @@ func (h *Handler) CancelUpload(c *gin.Context) {
 		return
 	}
 	if !p.IsInstructorOrAdmin() {
-		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": "Instructor or admin role required"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "Instructor or admin role required")
 		return
 	}
 
@@ -248,13 +240,13 @@ func (h *Handler) CancelUpload(c *gin.Context) {
 	if err := h.store.CancelUpload(c.Request.Context(), uploadID, p.UserID, p.IsAdmin()); err != nil {
 		switch {
 		case errors.Is(err, mediadomain.ErrUploadNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": "upload_not_found", "message": err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, "upload_not_found", "Upload not found")
 		case errors.Is(err, mediadomain.ErrPermissionDenied):
-			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": err.Error()})
+			httpapi.Fail(c, http.StatusForbidden, "forbidden", "Permission denied")
 		case errors.Is(err, mediadomain.ErrUploadCompleted):
-			c.JSON(http.StatusConflict, gin.H{"error": "upload_completed", "message": err.Error()})
+			httpapi.Fail(c, http.StatusConflict, "upload_completed", "Upload already completed")
 		default:
-			c.JSON(http.StatusBadRequest, gin.H{"error": "cancel_failed", "message": err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "cancel_failed", "Cancel failed")
 		}
 		return
 	}
@@ -262,20 +254,18 @@ func (h *Handler) CancelUpload(c *gin.Context) {
 }
 
 // PublishLessonMedia binds a ready media version to a lesson.
-// @ID learningPublishLessonMedia
 // @Summary Publish ready media to lesson
 // @Description Explicitly switches the lesson's published media version and updates the lesson record (course owner or admin).
+// @Security SessionCookie
 // @Tags Media
 // @Accept json
 // @Produce json
 // @Param id path string true "Lesson ID"
 // @Param request body PublishMediaRequest true "Media Version"
 // @Success 200 {object} PublishMediaResponse
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 409 {object} map[string]string
+// @Failure 400,401,403,404,409,413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID learningPublishLessonMedia
 // @Router /api/learning/lessons/{id}/media-publication [post]
 func (h *Handler) PublishLessonMedia(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
@@ -283,25 +273,24 @@ func (h *Handler) PublishLessonMedia(c *gin.Context) {
 		return
 	}
 	if !p.IsInstructorOrAdmin() {
-		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": "Instructor or admin role required"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "Instructor or admin role required")
 		return
 	}
 
 	lessonID := c.Param("id")
 	var req PublishMediaRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "message": err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
 	if h.lessonResolver != nil {
 		lctx, err := h.lessonResolver(c.Request.Context(), lessonID)
 		if err != nil || lctx == nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "lesson_not_found", "message": "Lesson not found"})
+			httpapi.Fail(c, http.StatusNotFound, "lesson_not_found", "Lesson not found")
 			return
 		}
 		if !p.IsAdmin() && lctx.OwnerID != p.UserID {
-			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": "You do not own this course"})
+			httpapi.Fail(c, http.StatusForbidden, "forbidden", "You do not own this course")
 			return
 		}
 	}
@@ -309,20 +298,20 @@ func (h *Handler) PublishLessonMedia(c *gin.Context) {
 	if err := h.store.PublishLessonMedia(c.Request.Context(), lessonID, req.MediaVersionID, p.UserID, p.IsAdmin()); err != nil {
 		switch {
 		case errors.Is(err, mediadomain.ErrMediaVersionNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": "media_version_not_found", "message": err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, "media_version_not_found", "Media version not found")
 		case errors.Is(err, mediadomain.ErrMediaNotReady), errors.Is(err, mediadomain.ErrLessonMismatch):
-			c.JSON(http.StatusConflict, gin.H{"error": "media_publish_conflict", "message": err.Error()})
+			httpapi.Fail(c, http.StatusConflict, "media_publish_conflict", "Media version changed")
 		case errors.Is(err, mediadomain.ErrPermissionDenied):
-			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": err.Error()})
+			httpapi.Fail(c, http.StatusForbidden, "forbidden", "Permission denied")
 		default:
-			c.JSON(http.StatusBadRequest, gin.H{"error": "publish_failed", "message": err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "publish_failed", "Publish failed")
 		}
 		return
 	}
 
 	if h.mediaSyncer != nil {
 		if err := h.mediaSyncer(c.Request.Context(), lessonID, req.MediaVersionID); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "lesson_sync_failed", "message": "Failed to update lesson media reference"})
+			httpapi.Fail(c, http.StatusInternalServerError, "lesson_sync_failed", "Failed to update lesson media reference")
 			return
 		}
 	}
@@ -335,17 +324,15 @@ func (h *Handler) PublishLessonMedia(c *gin.Context) {
 }
 
 // RetryMediaJob retries a failed asynchronous transcoding job.
-// @ID learningRetryMediaJob
 // @Summary Retry failed media processing job
+// @Security SessionCookie
 // @Tags Media
 // @Produce json
 // @Param id path string true "Job ID"
 // @Success 200 {object} MediaJobResponse
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 409 {object} map[string]string
+// @Failure 400,401,403,404,409,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID learningRetryMediaJob
 // @Router /api/learning/media-jobs/{id}/retries [post]
 func (h *Handler) RetryMediaJob(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
@@ -353,7 +340,7 @@ func (h *Handler) RetryMediaJob(c *gin.Context) {
 		return
 	}
 	if !p.IsInstructorOrAdmin() {
-		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": "Instructor or admin role required"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "Instructor or admin role required")
 		return
 	}
 
@@ -362,13 +349,13 @@ func (h *Handler) RetryMediaJob(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, mediadomain.ErrMediaJobNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": "media_job_not_found", "message": err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, "media_job_not_found", "Media job not found")
 		case errors.Is(err, mediadomain.ErrPermissionDenied):
-			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": err.Error()})
+			httpapi.Fail(c, http.StatusForbidden, "forbidden", "Permission denied")
 		case errors.Is(err, mediadomain.ErrJobNotRetryable):
-			c.JSON(http.StatusConflict, gin.H{"error": "job_not_retryable", "message": err.Error()})
+			httpapi.Fail(c, http.StatusConflict, "job_not_retryable", "This job cannot be retried")
 		default:
-			c.JSON(http.StatusBadRequest, gin.H{"error": "retry_failed", "message": err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "retry_failed", "Retry failed")
 		}
 		return
 	}
@@ -385,7 +372,6 @@ func (h *Handler) RetryMediaJob(c *gin.Context) {
 }
 
 // AuthorizePlayback issues a short-lived HMAC-SHA256 signed playback token for authorized users.
-// @ID learningAuthorizePlayback
 // @Summary Authorize HLS playback
 // @Description Verifies authoritative lesson/course state, server-side trial eligibility, and user entitlement before issuing a short-lived signed HLS playback token.
 // @Tags Media
@@ -394,51 +380,47 @@ func (h *Handler) RetryMediaJob(c *gin.Context) {
 // @Param id path string true "Lesson ID"
 // @Param request body AuthorizePlaybackRequest true "Playback Request"
 // @Success 200 {object} PlaybackAuthorizationResponse
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 409 {object} map[string]string
-// @Failure 503 {object} map[string]string
+// @Failure 400,401,403,404,409,413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID learningAuthorizePlayback
 // @Router /api/learning/lessons/{id}/playback-authorizations [post]
 func (h *Handler) AuthorizePlayback(c *gin.Context) {
 	lessonID := c.Param("id")
 	var req AuthorizePlaybackRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "message": err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
 	if h.lessonResolver == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "configuration_error", "message": "Lesson resolver not configured"})
+		httpapi.Fail(c, http.StatusInternalServerError, "configuration_error", "Lesson resolver not configured")
 		return
 	}
 
 	lctx, err := h.lessonResolver(c.Request.Context(), lessonID)
 	if err != nil || lctx == nil || lctx.CourseID != req.CourseID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "lesson_not_found", "message": "Lesson not found"})
+		httpapi.Fail(c, http.StatusNotFound, "lesson_not_found", "Lesson not found")
 		return
 	}
 
 	p, authErr := authhttp.FromContext(c)
 	if errors.Is(authErr, authhttp.ErrAccountSuspended) || (p != nil && !p.IsActive()) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "account_suspended", "message": "Account has been suspended"})
+		httpapi.Fail(c, http.StatusForbidden, "account_suspended", "Account has been suspended")
 		return
 	}
 
 	if lctx.DeliveryState == "withdrawn" {
-		c.JSON(http.StatusForbidden, gin.H{"error": "course_withdrawn", "message": "Course has been withdrawn from delivery"})
+		httpapi.Fail(c, http.StatusForbidden, "course_withdrawn", "Course has been withdrawn from delivery")
 		return
 	}
 	if lctx.DeliveryState != "available" {
-		c.JSON(http.StatusForbidden, gin.H{"error": "course_unavailable", "message": "Course content is temporarily unavailable"})
+		httpapi.Fail(c, http.StatusForbidden, "course_unavailable", "Course content is temporarily unavailable")
 		return
 	}
 
 	isOwnerOrAdmin := p != nil && p.IsActive() && (p.IsAdmin() || lctx.OwnerID == p.UserID)
 	isPublished := lctx.ProductionState == "approved" && lctx.PublishedVersion > 0
 	if !isPublished && !isOwnerOrAdmin {
-		c.JSON(http.StatusNotFound, gin.H{"error": "course_not_found", "message": "Course is not published"})
+		httpapi.Fail(c, http.StatusNotFound, "course_not_found", "Course is not published")
 		return
 	}
 
@@ -453,32 +435,32 @@ func (h *Handler) AuthorizePlayback(c *gin.Context) {
 		tokenPurpose = "trial"
 	} else {
 		if errors.Is(authErr, authhttp.ErrAuthUnavailable) {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "auth_unavailable", "message": "Authentication service temporarily unavailable"})
+			httpapi.Fail(c, http.StatusServiceUnavailable, "auth_unavailable", "Authentication service temporarily unavailable")
 			return
 		}
 		if p == nil || p.UserID == "" {
 			if req.Purpose == "trial" {
-				c.JSON(http.StatusForbidden, gin.H{"error": "trial_not_allowed", "message": "This lesson is not available for trial playback"})
+				httpapi.Fail(c, http.StatusForbidden, "trial_not_allowed", "This lesson is not available for trial playback")
 				return
 			}
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized", "message": "Authentication required for non-trial playback"})
+			httpapi.Fail(c, http.StatusUnauthorized, "unauthorized", "Authentication required for non-trial playback")
 			return
 		}
 		if !isOwnerOrAdmin {
 			if h.accessChecker == nil {
-				c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": "Access denied: playback not entitled"})
+				httpapi.Fail(c, http.StatusForbidden, "forbidden", "Access denied: playback not entitled")
 				return
 			}
 			allowed, reason, checkErr := h.accessChecker(c.Request.Context(), p, lctx.CourseID)
 			if checkErr != nil {
-				c.JSON(http.StatusServiceUnavailable, gin.H{"error": "entitlement_service_unavailable", "message": "Failed to verify course entitlement"})
+				httpapi.Fail(c, http.StatusServiceUnavailable, "entitlement_service_unavailable", "Failed to verify course entitlement")
 				return
 			}
 			if !allowed {
 				if reason == "" {
 					reason = "access_denied"
 				}
-				c.JSON(http.StatusForbidden, gin.H{"error": reason, "message": "Access denied: playback not entitled"})
+				httpapi.Fail(c, http.StatusForbidden, reason, "Access denied: playback not entitled")
 				return
 			}
 		}
@@ -490,16 +472,16 @@ func (h *Handler) AuthorizePlayback(c *gin.Context) {
 		mediaVer, err = h.store.GetMediaVersion(c.Request.Context(), lctx.MediaVersionID)
 	}
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "media_not_found", "message": "Lesson media version not found or not published"})
+		httpapi.Fail(c, http.StatusNotFound, "media_not_found", "Lesson media version not found or not published")
 		return
 	}
 	if mediaVer.Status != mediadomain.MediaReady {
-		c.JSON(http.StatusConflict, gin.H{"error": "media_not_ready", "message": "Media is not ready for playback"})
+		httpapi.Fail(c, http.StatusConflict, "media_not_ready", "Media is not ready for playback")
 		return
 	}
 
 	if h.signingSecret == "" {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "playback_signing_unavailable"})
+		httpapi.Fail(c, http.StatusServiceUnavailable, "playback_signing_unavailable", "")
 		return
 	}
 	expiresAt := time.Now().UTC().Add(mediadomain.PlaybackTokenTTL)
@@ -512,7 +494,7 @@ func (h *Handler) AuthorizePlayback(c *gin.Context) {
 		ExpiresAt:      expiresAt.Unix(),
 	}, h.signingSecret)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "token_signing_failed", "message": "Failed to issue playback token"})
+		httpapi.Fail(c, http.StatusInternalServerError, "token_signing_failed", "Failed to issue playback token")
 		return
 	}
 

@@ -4,21 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
-	"strconv"
 	"time"
 
+	"github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/auth"
 	accountsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/accounts"
 	accountsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/accounts"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
-
-// SessionManager defines the subset of session capabilities needed by account actions.
-type SessionManager interface {
-	GetUserIDBySession(ctx context.Context, rawToken string) (string, error)
-	RevokeAllForUser(ctx context.Context, userID string) error
-}
 
 // Options configures optional security and delivery behavior for accounts Handler.
 type Options struct {
@@ -31,7 +25,6 @@ type Options struct {
 // Handler handles account registration, profile updates, email verification, and password reset.
 type Handler struct {
 	accounts        accountsapp.Store
-	sessions        SessionManager
 	devExposeTokens bool
 	mailer          accountsapp.Mailer
 	authLimiter     *RateLimiter
@@ -39,33 +32,19 @@ type Handler struct {
 }
 
 // NewHandler initializes an accounts Handler with secure defaults.
-func NewHandler(accounts accountsapp.Store, sessions SessionManager) *Handler {
-	return NewHandlerWithOptions(accounts, sessions, Options{})
+func NewHandler(accounts accountsapp.Store) *Handler {
+	return NewHandlerWithOptions(accounts, Options{})
 }
 
 // NewHandlerWithOptions initializes an accounts Handler with explicit options.
-func NewHandlerWithOptions(accounts accountsapp.Store, sessions SessionManager, opts Options) *Handler {
+func NewHandlerWithOptions(accounts accountsapp.Store, opts Options) *Handler {
 	return &Handler{
 		accounts:        accounts,
-		sessions:        sessions,
 		devExposeTokens: opts.DevExposeTokens,
 		mailer:          opts.Mailer,
 		authLimiter:     opts.AuthLimiter,
 		mailLimiter:     opts.MailLimiter,
 	}
-}
-
-func writeRateLimitError(c *gin.Context, retryAfter time.Duration) {
-	secs := int(math.Ceil(retryAfter.Seconds()))
-	if secs < 1 {
-		secs = 1
-	}
-	c.Header("Retry-After", strconv.Itoa(secs))
-	c.JSON(http.StatusTooManyRequests, ErrorResponse{
-		Error:             "rate_limited",
-		Message:           "Too many requests, please try again later",
-		RetryAfterSeconds: secs,
-	})
 }
 
 func (h *Handler) dispatchMail(ctx context.Context, recipient, subject string, purpose accountsdomain.TokenPurpose, rawToken, body string) error {
@@ -93,23 +72,20 @@ func (h *Handler) dispatchMail(ctx context.Context, recipient, subject string, p
 // @Produce json
 // @Param body body RegisterRequest true "Registration parameters"
 // @Success 200 {object} RegisterResponse
-// @Failure 400 {object} ErrorResponse
-// @Failure 429 {object} ErrorResponse
-// @Failure 503 {object} ErrorResponse
+// @Failure 400,429,503 {object} ErrorResponse
+// @Failure 413,500 {object} httpapi.ErrorResponse
+// @Header 429 {integer} Retry-After "Seconds before retry"
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/identity/accounts [post]
 // @ID identityRegister
 func (h *Handler) Register(c *gin.Context) {
 	if allowed, retryAfter := h.authLimiter.Allow("register:" + c.ClientIP()); !allowed {
-		writeRateLimitError(c, retryAfter)
+		httpapi.RateLimited(c, retryAfter)
 		return
 	}
 
 	var req RegisterRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error:   "invalid_request",
-			Message: "Valid email and a password of at least 8 characters are required",
-		})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -124,25 +100,20 @@ func (h *Handler) Register(c *gin.Context) {
 			return
 		}
 		if errors.Is(err, accountsdomain.ErrInvalidNickname) {
-			c.JSON(http.StatusBadRequest, ErrorResponse{
-				Error:   "invalid_nickname",
-				Message: "Nickname must be between 1 and 64 characters",
-			})
+			httpapi.Fail(c, http.StatusBadRequest, "invalid_nickname", "Nickname must be between 1 and 64 characters")
 			return
 		}
-		c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error:   "registration_failed",
-			Message: err.Error(),
-		})
+		if errors.Is(err, accountsdomain.ErrInvalidPassword) {
+			httpapi.Fail(c, http.StatusBadRequest, "invalid_password", "Password exceeds the supported length")
+			return
+		}
+		httpapi.Fail(c, http.StatusServiceUnavailable, "identity_unavailable", "Could not register account")
 		return
 	}
 
 	mailBody := fmt.Sprintf("Welcome to apelles. Use this verification token to verify your email: %s", token)
 	if err := h.dispatchMail(c.Request.Context(), acc.Email, "Verify your email", accountsdomain.PurposeEmailVerification, token, mailBody); err != nil {
-		c.JSON(http.StatusServiceUnavailable, ErrorResponse{
-			Error:   "mail_delivery_failed",
-			Message: "Account created, but verification email could not be delivered. Please retry sending verification.",
-		})
+		httpapi.Fail(c, http.StatusServiceUnavailable, "mail_delivery_failed", "Account created, but verification email could not be delivered. Please retry sending verification.")
 		return
 	}
 
@@ -159,71 +130,39 @@ func (h *Handler) Register(c *gin.Context) {
 // UpdateMe godoc
 // @Summary Update current user profile
 // @Description Updates the currently authenticated user's nickname and increments account version.
+// @Security SessionCookie
 // @Tags accounts
 // @Accept json
 // @Produce json
 // @Param body body UpdateMeRequest true "Profile update payload"
 // @Success 200 {object} ProfileResponse
-// @Failure 400 {object} ErrorResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
+// @Failure 400,401,403 {object} ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/identity/me [patch]
 // @ID identityUpdateMe
 func (h *Handler) UpdateMe(c *gin.Context) {
-	cookie, err := c.Cookie(accountsdomain.SessionCookieName)
-	if err != nil || cookie == "" || h.sessions == nil {
-		c.JSON(http.StatusUnauthorized, ErrorResponse{
-			Error:   "unauthorized",
-			Message: "Authentication required",
-		})
-		return
-	}
-
-	userID, err := h.sessions.GetUserIDBySession(c.Request.Context(), cookie)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, ErrorResponse{
-			Error:   "session_invalid",
-			Message: "Invalid or expired session",
-		})
-		return
-	}
-
+	userID := auth.Account(c).ID
 	var req UpdateMeRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error:   "invalid_request",
-			Message: "Nickname between 1 and 64 characters is required",
-		})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
 	acc, err := h.accounts.UpdateNickname(c.Request.Context(), userID, req.Nickname)
 	if err != nil {
 		if errors.Is(err, accountsdomain.ErrInvalidNickname) {
-			c.JSON(http.StatusBadRequest, ErrorResponse{
-				Error:   "invalid_nickname",
-				Message: "Nickname must be between 1 and 64 non-whitespace characters",
-			})
+			httpapi.Fail(c, http.StatusBadRequest, "invalid_nickname", "Nickname must be between 1 and 64 non-whitespace characters")
 			return
 		}
 		if errors.Is(err, accountsdomain.ErrAccountSuspended) {
-			c.JSON(http.StatusForbidden, ErrorResponse{
-				Error:   "account_suspended",
-				Message: "Account has been suspended",
-			})
+			httpapi.Fail(c, http.StatusForbidden, "account_suspended", "Account has been suspended")
 			return
 		}
 		if errors.Is(err, accountsdomain.ErrAccountNotFound) {
-			c.JSON(http.StatusUnauthorized, ErrorResponse{
-				Error:   "account_not_found",
-				Message: "Account not found",
-			})
+			httpapi.Fail(c, http.StatusUnauthorized, "account_not_found", "Account not found")
 			return
 		}
-		c.JSON(http.StatusInternalServerError, ErrorResponse{
-			Error:   "update_failed",
-			Message: "Failed to update profile",
-		})
+		httpapi.Fail(c, http.StatusInternalServerError, "update_failed", "Failed to update profile")
 		return
 	}
 
@@ -249,38 +188,31 @@ func (h *Handler) UpdateMe(c *gin.Context) {
 // @Param body body VerifyEmailRequest true "Verification token"
 // @Success 200 {object} VerifyEmailResponse
 // @Failure 400 {object} ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/identity/email-verifications [post]
 // @ID identityVerifyEmail
 func (h *Handler) VerifyEmail(c *gin.Context) {
 	var req VerifyEmailRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error:   "invalid_request",
-			Message: "Verification token is required",
-		})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
 	acc, err := h.accounts.VerifyEmailWithToken(c.Request.Context(), req.Token)
 	if err != nil {
 		if errors.Is(err, accountsdomain.ErrTokenExpired) {
-			c.JSON(http.StatusBadRequest, ErrorResponse{
-				Error:   "token_expired",
-				Message: "Verification token has expired",
-			})
+			httpapi.Fail(c, http.StatusBadRequest, "token_expired", "Verification token has expired")
 			return
 		}
 		if errors.Is(err, accountsdomain.ErrTokenConsumed) {
-			c.JSON(http.StatusBadRequest, ErrorResponse{
-				Error:   "token_consumed",
-				Message: "Verification token has already been used",
-			})
+			httpapi.Fail(c, http.StatusBadRequest, "token_consumed", "Verification token has already been used")
 			return
 		}
-		c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error:   "invalid_token",
-			Message: "Invalid verification token",
-		})
+		if errors.Is(err, accountsdomain.ErrTokenNotFound) || errors.Is(err, accountsdomain.ErrTokenPurposeMismatch) || errors.Is(err, accountsdomain.ErrAccountNotFound) {
+			httpapi.Fail(c, http.StatusBadRequest, "invalid_token", "Invalid verification token")
+			return
+		}
+		httpapi.Fail(c, http.StatusServiceUnavailable, "identity_unavailable", "Account service temporarily unavailable")
 		return
 	}
 
@@ -292,52 +224,18 @@ func (h *Handler) VerifyEmail(c *gin.Context) {
 // ResendEmailVerification godoc
 // @Summary Resend verification email
 // @Description Re-sends a verification email for the currently authenticated unverified account.
+// @Security SessionCookie
 // @Tags accounts
 // @Produce json
 // @Success 200 {object} ResendVerificationResponse
-// @Failure 400 {object} ErrorResponse
-// @Failure 401 {object} ErrorResponse
-// @Failure 403 {object} ErrorResponse
-// @Failure 429 {object} ErrorResponse
-// @Failure 503 {object} ErrorResponse
+// @Failure 400,401,403,429,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header 429 {integer} Retry-After "Seconds before retry"
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/identity/email-verification-requests [post]
 // @ID identityResendEmailVerification
 func (h *Handler) ResendEmailVerification(c *gin.Context) {
-	cookie, err := c.Cookie(accountsdomain.SessionCookieName)
-	if err != nil || cookie == "" || h.sessions == nil {
-		c.JSON(http.StatusUnauthorized, ErrorResponse{
-			Error:   "unauthorized",
-			Message: "Active session required to resend verification",
-		})
-		return
-	}
-
-	userID, err := h.sessions.GetUserIDBySession(c.Request.Context(), cookie)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, ErrorResponse{
-			Error:   "session_invalid",
-			Message: "Invalid or expired session",
-		})
-		return
-	}
-
-	acc, err := h.accounts.GetAccountByID(c.Request.Context(), userID)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, ErrorResponse{
-			Error:   "account_not_found",
-			Message: "Account not found",
-		})
-		return
-	}
-
-	if acc.Status == accountsdomain.StatusSuspended {
-		c.JSON(http.StatusForbidden, ErrorResponse{
-			Error:   "account_suspended",
-			Message: "Account has been suspended",
-		})
-		return
-	}
-
+	acc := auth.Account(c)
 	if acc.EmailVerified {
 		c.JSON(http.StatusOK, ResendVerificationResponse{
 			Accepted: true,
@@ -347,25 +245,19 @@ func (h *Handler) ResendEmailVerification(c *gin.Context) {
 	}
 
 	if allowed, retryAfter := h.mailLimiter.Allow("resend:" + acc.ID); !allowed {
-		writeRateLimitError(c, retryAfter)
+		httpapi.RateLimited(c, retryAfter)
 		return
 	}
 
 	rawToken, err := h.accounts.CreateVerificationToken(c.Request.Context(), acc.Email, 24*time.Hour)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{
-			Error:   "send_failed",
-			Message: "Failed to dispatch verification email",
-		})
+		httpapi.Fail(c, http.StatusInternalServerError, "send_failed", "Failed to dispatch verification email")
 		return
 	}
 
 	mailBody := fmt.Sprintf("Use this verification token to verify your apelles email: %s", rawToken)
 	if err := h.dispatchMail(c.Request.Context(), acc.Email, "Verify your email", accountsdomain.PurposeEmailVerification, rawToken, mailBody); err != nil {
-		c.JSON(http.StatusServiceUnavailable, ErrorResponse{
-			Error:   "mail_delivery_failed",
-			Message: "Failed to deliver verification email. Please retry later.",
-		})
+		httpapi.Fail(c, http.StatusServiceUnavailable, "mail_delivery_failed", "Failed to deliver verification email. Please retry later.")
 		return
 	}
 
@@ -387,32 +279,26 @@ func (h *Handler) ResendEmailVerification(c *gin.Context) {
 // @Produce json
 // @Param body body PasswordResetRequest true "Email for password reset"
 // @Success 200 {object} PasswordResetResponse
-// @Failure 400 {object} ErrorResponse
-// @Failure 429 {object} ErrorResponse
-// @Failure 503 {object} ErrorResponse
+// @Failure 400,429,503 {object} ErrorResponse
+// @Failure 413,500 {object} httpapi.ErrorResponse
+// @Header 429 {integer} Retry-After "Seconds before retry"
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/identity/password-reset-requests [post]
 // @ID identityRequestPasswordReset
 func (h *Handler) RequestPasswordReset(c *gin.Context) {
 	if allowed, retryAfter := h.mailLimiter.Allow("pwdreset:" + c.ClientIP()); !allowed {
-		writeRateLimitError(c, retryAfter)
+		httpapi.RateLimited(c, retryAfter)
 		return
 	}
 
 	var req PasswordResetRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error:   "invalid_request",
-			Message: "Valid email is required",
-		})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
 	token, err := h.accounts.CreatePasswordResetToken(c.Request.Context(), req.Email, 1*time.Hour)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{
-			Error:   "reset_request_failed",
-			Message: "Failed to process password reset request",
-		})
+		httpapi.Fail(c, http.StatusInternalServerError, "reset_request_failed", "Failed to process password reset request")
 		return
 	}
 
@@ -420,10 +306,7 @@ func (h *Handler) RequestPasswordReset(c *gin.Context) {
 		normEmail := accountsdomain.NormalizeEmail(req.Email)
 		mailBody := fmt.Sprintf("Use this token to reset your apelles password: %s", token)
 		if err := h.dispatchMail(c.Request.Context(), normEmail, "Reset your password", accountsdomain.PurposePasswordReset, token, mailBody); err != nil {
-			c.JSON(http.StatusServiceUnavailable, ErrorResponse{
-				Error:   "mail_delivery_failed",
-				Message: "Failed to deliver password reset email. Please retry later.",
-			})
+			httpapi.Fail(c, http.StatusServiceUnavailable, "mail_delivery_failed", "Failed to deliver password reset email. Please retry later.")
 			return
 		}
 	}
@@ -447,43 +330,36 @@ func (h *Handler) RequestPasswordReset(c *gin.Context) {
 // @Param body body ResetPasswordRequest true "Reset token and new password"
 // @Success 200 {object} ResetPasswordResponse
 // @Failure 400 {object} ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/identity/password-resets [post]
 // @ID identityResetPassword
 func (h *Handler) ResetPassword(c *gin.Context) {
 	var req ResetPasswordRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error:   "invalid_request",
-			Message: "Token and a new password with at least 8 characters are required",
-		})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
-	acc, err := h.accounts.ResetPasswordWithToken(c.Request.Context(), req.Token, req.NewPassword)
+	_, err := h.accounts.ResetPasswordWithToken(c.Request.Context(), req.Token, req.NewPassword)
 	if err != nil {
+		if errors.Is(err, accountsdomain.ErrInvalidPassword) {
+			httpapi.Fail(c, http.StatusBadRequest, "invalid_password", "Password exceeds the supported length")
+			return
+		}
 		if errors.Is(err, accountsdomain.ErrTokenExpired) {
-			c.JSON(http.StatusBadRequest, ErrorResponse{
-				Error:   "token_expired",
-				Message: "Reset token has expired",
-			})
+			httpapi.Fail(c, http.StatusBadRequest, "token_expired", "Reset token has expired")
 			return
 		}
 		if errors.Is(err, accountsdomain.ErrTokenConsumed) {
-			c.JSON(http.StatusBadRequest, ErrorResponse{
-				Error:   "token_consumed",
-				Message: "Reset token has already been used",
-			})
+			httpapi.Fail(c, http.StatusBadRequest, "token_consumed", "Reset token has already been used")
 			return
 		}
-		c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error:   "invalid_token",
-			Message: "Invalid reset token",
-		})
+		if errors.Is(err, accountsdomain.ErrTokenNotFound) || errors.Is(err, accountsdomain.ErrTokenPurposeMismatch) || errors.Is(err, accountsdomain.ErrAccountNotFound) {
+			httpapi.Fail(c, http.StatusBadRequest, "invalid_token", "Invalid reset token")
+			return
+		}
+		httpapi.Fail(c, http.StatusServiceUnavailable, "identity_unavailable", "Account service temporarily unavailable")
 		return
-	}
-
-	if h.sessions != nil {
-		_ = h.sessions.RevokeAllForUser(c.Request.Context(), acc.ID)
 	}
 
 	c.JSON(http.StatusOK, ResetPasswordResponse{

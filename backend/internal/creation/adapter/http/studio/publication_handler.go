@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -17,7 +18,7 @@ type WithdrawRequest struct {
 }
 
 // @Summary Read the owner's current publication state and its audit history
-// @ID studioGetPublication
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Identifier"
@@ -25,6 +26,9 @@ type WithdrawRequest struct {
 // @Param workId path string true "Identifier"
 // @Success 200 {object} domain.PublicationState
 // @Failure 401,403,404,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioGetPublication
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/works/{workId}/publication [get]
 func (api deliveryHandler) publicationState(c *gin.Context) {
 	state, err := api.d.PublicationState(c.Request.Context(), workspaceActor(c), c.Param("ipId"), c.Param("workId"))
@@ -36,7 +40,7 @@ func (api deliveryHandler) publicationState(c *gin.Context) {
 }
 
 // @Summary Preview the visitor-visible fields of a reviewed film before publication
-// @ID studioPreviewPublication
+// @Security SessionCookie
 // @Tags studio
 // @Accept json
 // @Produce json
@@ -47,10 +51,13 @@ func (api deliveryHandler) publicationState(c *gin.Context) {
 // @Param body body domain.ReleaseCopy true "Proposed public information"
 // @Success 200 {object} domain.Release
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioPreviewPublication
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/works/{workId}/renders/{renderId}/publication-preview [post]
 func (api deliveryHandler) previewPublication(c *gin.Context) {
 	var copy domain.ReleaseCopy
-	if c.ShouldBindJSON(&copy) != nil || strings.TrimSpace(copy.Intro) == "" || strings.TrimSpace(copy.Breakdown) == "" {
+	if httpapi.DecodeJSON(c, &copy) != nil || strings.TrimSpace(copy.Intro) == "" || strings.TrimSpace(copy.Breakdown) == "" {
 		deliveryError(c, domain.ErrWorkInput)
 		return
 	}
@@ -64,12 +71,14 @@ func (api deliveryHandler) previewPublication(c *gin.Context) {
 }
 
 // @Summary Read an IP's currently published films and approved presentation
-// @ID getPublishedIP
 // @Tags works
 // @Produce json
 // @Param publicIpId path string true "Public IP identifier"
 // @Success 200 {object} domain.PublicIP
 // @Failure 404,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID getPublishedIP
 // @Router /api/ips/{publicIpId} [get]
 func (api deliveryHandler) publicIP(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")

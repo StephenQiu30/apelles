@@ -8,6 +8,7 @@ import (
 	authhttp "github.com/StephenQiu30/apelles/backend/internal/community/adapter/http/auth"
 	notificationapp "github.com/StephenQiu30/apelles/backend/internal/community/application/notification"
 	notificationdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/notification"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -36,15 +37,17 @@ func NewHandler(
 
 // ListMyNotifications lists the current authenticated user's notifications in reverse chronological order.
 // Notifications targeting hidden, deleted, or inaccessible content are marked targetAccessible=false with sanitized summary.
-// @ID communityListMyNotifications
 // @Summary List current user notifications
+// @Security SessionCookie
 // @Tags Community
 // @Produce json
 // @Param page query int false "Page number (default 1)"
 // @Param pageSize query int false "Page size (default 20, max 100)"
 // @Success 200 {object} NotificationListResponse
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
+// @Failure 401,403 {object} authhttp.ErrorResponse
+// @Failure 500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityListMyNotifications
 // @Router /api/community/notifications [get]
 func (h *Handler) ListMyNotifications(c *gin.Context) {
 	actor, ok := authhttp.RequireAuthenticated(c, h.resolver)
@@ -67,7 +70,7 @@ func (h *Handler) ListMyNotifications(c *gin.Context) {
 
 	items, total, err := h.store.ListNotifications(c.Request.Context(), actor.UserID, page, pageSize)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "list_failed", Message: err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "list_failed", "List failed")
 		return
 	}
 
@@ -91,15 +94,16 @@ func (h *Handler) ListMyNotifications(c *gin.Context) {
 }
 
 // MarkNotificationRead marks one of the current user's notifications as read.
-// @ID communityMarkNotificationRead
 // @Summary Mark notification as read
+// @Security SessionCookie
 // @Tags Community
 // @Produce json
 // @Param id path string true "Notification ID"
 // @Success 200 {object} MarkReadResponse
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
-// @Failure 404 {object} authhttp.ErrorResponse
+// @Failure 401,403,404 {object} authhttp.ErrorResponse
+// @Failure 500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityMarkNotificationRead
 // @Router /api/community/notifications/{id}/read [post]
 func (h *Handler) MarkNotificationRead(c *gin.Context) {
 	actor, ok := authhttp.RequireAuthenticated(c, h.resolver)
@@ -111,11 +115,11 @@ func (h *Handler) MarkNotificationRead(c *gin.Context) {
 	if err := h.store.MarkRead(c.Request.Context(), actor.UserID, notifID); err != nil {
 		switch {
 		case errors.Is(err, notificationdomain.ErrPermissionDenied):
-			c.JSON(http.StatusForbidden, authhttp.ErrorResponse{Error: "forbidden", Message: err.Error()})
+			httpapi.Fail(c, http.StatusForbidden, "forbidden", "Permission denied")
 		case errors.Is(err, notificationdomain.ErrNotificationNotFound):
-			c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "not_found", Message: err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, "not_found", "Resource not found")
 		default:
-			c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "mark_read_failed", Message: err.Error()})
+			httpapi.Fail(c, http.StatusInternalServerError, "mark_read_failed", "Mark read failed")
 		}
 		return
 	}

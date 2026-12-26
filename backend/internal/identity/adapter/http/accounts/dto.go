@@ -1,5 +1,7 @@
 package accounts
 
+import "github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
+
 // RegisterRequest defines the input for public account registration.
 type RegisterRequest struct {
 	Email    string `json:"email" binding:"required,email" example:"user@example.com"`
@@ -72,9 +74,4 @@ type ResetPasswordResponse struct {
 }
 
 // ErrorResponse conveys failure details to the client without exposing internals.
-type ErrorResponse struct {
-	Error             string `json:"error" example:"bad_request"`
-	Message           string `json:"message" example:"Invalid input provided"`
-	RequestID         string `json:"requestId,omitempty" example:"req_123456"`
-	RetryAfterSeconds int    `json:"retryAfterSeconds,omitempty" example:"60"`
-}
+type ErrorResponse = httpapi.ErrorResponse

@@ -14,6 +14,7 @@ import (
 	postsapp "github.com/StephenQiu30/apelles/backend/internal/community/application/posts"
 	moderationdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/moderation"
 	postsdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/posts"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -51,18 +52,17 @@ func (h *Handler) checkCourseAccess(ctx context.Context, courseID, userID string
 }
 
 // CreateReport flags a visible post or comment for moderation review.
-// @ID communityCreateReport
 // @Summary Report post or comment
+// @Security SessionCookie
 // @Tags Community
 // @Accept json
 // @Produce json
 // @Param request body CreateReportRequest true "Report payload"
 // @Success 201 {object} moderationdomain.Report
-// @Failure 400 {object} authhttp.ErrorResponse
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
-// @Failure 404 {object} authhttp.ErrorResponse
-// @Failure 410 {object} authhttp.ErrorResponse
+// @Failure 400,401,403,404,410 {object} authhttp.ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityCreateReport
 // @Router /api/community/reports [post]
 func (h *Handler) CreateReport(c *gin.Context) {
 	actor, ok := authhttp.RequireVerified(c, h.resolver)
@@ -71,8 +71,7 @@ func (h *Handler) CreateReport(c *gin.Context) {
 	}
 
 	var req CreateReportRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_request", Message: err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -80,15 +79,15 @@ func (h *Handler) CreateReport(c *gin.Context) {
 	targetID := strings.TrimSpace(req.TargetID)
 	reason := strings.TrimSpace(req.Reason)
 	if targetType != "post" && targetType != "comment" {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_target_type", Message: moderationdomain.ErrInvalidTargetType.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_target_type", moderationdomain.ErrInvalidTargetType.Error())
 		return
 	}
 	if reason == "" {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_request", Message: "reason must not be empty"})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_request", "reason must not be empty")
 		return
 	}
 	if h.postStore == nil {
-		c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "internal_error", Message: "post store unavailable"})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "post store unavailable")
 		return
 	}
 
@@ -96,31 +95,31 @@ func (h *Handler) CreateReport(c *gin.Context) {
 	if targetType == "post" {
 		p, err := h.postStore.GetPost(c.Request.Context(), targetID)
 		if err != nil {
-			c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "target_not_found", Message: "target post not found"})
+			httpapi.Fail(c, http.StatusNotFound, "target_not_found", "target post not found")
 			return
 		}
 		if p.Status == postsdomain.StatusDeleted || p.Status == postsdomain.StatusHidden {
-			c.JSON(http.StatusGone, authhttp.ErrorResponse{Error: "target_unavailable", Message: "target post is already unavailable"})
+			httpapi.Fail(c, http.StatusGone, "target_unavailable", "target post is already unavailable")
 			return
 		}
 		if p.Status != postsdomain.StatusPublished {
-			c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "target_not_found", Message: "target post not found"})
+			httpapi.Fail(c, http.StatusNotFound, "target_not_found", "target post not found")
 			return
 		}
 		targetPost = p
 	} else {
 		cmt, err := h.postStore.GetComment(c.Request.Context(), targetID)
 		if err != nil {
-			c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "target_not_found", Message: "target comment not found"})
+			httpapi.Fail(c, http.StatusNotFound, "target_not_found", "target comment not found")
 			return
 		}
 		if cmt.Status != postsdomain.StatusPublished {
-			c.JSON(http.StatusGone, authhttp.ErrorResponse{Error: "target_unavailable", Message: "target comment is already unavailable"})
+			httpapi.Fail(c, http.StatusGone, "target_unavailable", "target comment is already unavailable")
 			return
 		}
 		p, err := h.postStore.GetPost(c.Request.Context(), cmt.PostID)
 		if err != nil || p.Status != postsdomain.StatusPublished {
-			c.JSON(http.StatusGone, authhttp.ErrorResponse{Error: "target_unavailable", Message: "parent post is unavailable"})
+			httpapi.Fail(c, http.StatusGone, "target_unavailable", "parent post is unavailable")
 			return
 		}
 		targetPost = p
@@ -129,18 +128,18 @@ func (h *Handler) CreateReport(c *gin.Context) {
 	if targetPost.Scope == postsdomain.ScopeCourse {
 		allowed, err := h.checkCourseAccess(c.Request.Context(), targetPost.CourseID, actor.UserID)
 		if err != nil {
-			c.JSON(http.StatusServiceUnavailable, authhttp.ErrorResponse{Error: "course_access_unavailable", Message: "course access check unavailable"})
+			httpapi.Fail(c, http.StatusServiceUnavailable, "course_access_unavailable", "course access check unavailable")
 			return
 		}
 		if !allowed {
-			c.JSON(http.StatusForbidden, authhttp.ErrorResponse{Error: "course_access_denied", Message: "cannot report content outside accessible courses"})
+			httpapi.Fail(c, http.StatusForbidden, "course_access_denied", "cannot report content outside accessible courses")
 			return
 		}
 	}
 
 	report, err := h.store.CreateReport(c.Request.Context(), actor.UserID, targetType, targetID, reason)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "report_failed", Message: err.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "report_failed", "Report failed")
 		return
 	}
 
@@ -149,20 +148,19 @@ func (h *Handler) CreateReport(c *gin.Context) {
 
 // ModerateReport executes an admin decision ("approved" or "rejected") on a pending report.
 // Approving hides the reported content first and fails if hiding fails; upon completion both reporter and content author are notified safely.
-// @ID communityModerateReport
 // @Summary Review report and moderate content (Admin)
 // @Description Strictly restricted to admin role. Approving a report hides target content without leaking hidden body in notifications.
+// @Security SessionCookie
 // @Tags Community
 // @Accept json
 // @Produce json
 // @Param id path string true "Report ID"
 // @Param request body ModerateReportRequest true "Moderation decision"
 // @Success 200 {object} moderationdomain.Report
-// @Failure 400 {object} authhttp.ErrorResponse
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
-// @Failure 404 {object} authhttp.ErrorResponse
-// @Failure 409 {object} authhttp.ErrorResponse
+// @Failure 400,401,403,404,409 {object} authhttp.ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityModerateReport
 // @Router /api/community/reports/{id}/review [post]
 func (h *Handler) ModerateReport(c *gin.Context) {
 	admin, ok := authhttp.RequireAdmin(c, h.resolver)
@@ -172,28 +170,27 @@ func (h *Handler) ModerateReport(c *gin.Context) {
 
 	reportID := c.Param("id")
 	var req ModerateReportRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_request", Message: err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
 	decision := moderationdomain.ReportStatus(strings.TrimSpace(req.Decision))
 	if decision != moderationdomain.StatusApproved && decision != moderationdomain.StatusRejected {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_decision", Message: moderationdomain.ErrInvalidDecision.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_decision", moderationdomain.ErrInvalidDecision.Error())
 		return
 	}
 
 	rep, err := h.store.GetReport(c.Request.Context(), reportID)
 	if err != nil {
 		if errors.Is(err, moderationdomain.ErrReportNotFound) {
-			c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "not_found", Message: err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, "not_found", "Resource not found")
 			return
 		}
-		c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "internal_error", Message: err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		return
 	}
 	if rep.Status != moderationdomain.StatusPending {
-		c.JSON(http.StatusConflict, authhttp.ErrorResponse{Error: "already_reviewed", Message: moderationdomain.ErrReportResolved.Error()})
+		httpapi.Fail(c, http.StatusConflict, "already_reviewed", moderationdomain.ErrReportResolved.Error())
 		return
 	}
 
@@ -202,7 +199,7 @@ func (h *Handler) ModerateReport(c *gin.Context) {
 
 	if decision == moderationdomain.StatusApproved {
 		if h.postStore == nil {
-			c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "internal_error", Message: "post store unavailable"})
+			httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "post store unavailable")
 			return
 		}
 		var hideErr error
@@ -217,9 +214,9 @@ func (h *Handler) ModerateReport(c *gin.Context) {
 		if hideErr != nil {
 			switch {
 			case errors.Is(hideErr, postsdomain.ErrPostNotFound), errors.Is(hideErr, postsdomain.ErrCommentNotFound):
-				c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "target_not_found", Message: hideErr.Error()})
+				httpapi.Fail(c, http.StatusNotFound, "target_not_found", "Target not found")
 			default:
-				c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "hide_failed", Message: hideErr.Error()})
+				httpapi.Fail(c, http.StatusInternalServerError, "hide_failed", "Hide failed")
 			}
 			return
 		}
@@ -229,11 +226,11 @@ func (h *Handler) ModerateReport(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, moderationdomain.ErrReportNotFound):
-			c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "not_found", Message: err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, "not_found", "Resource not found")
 		case errors.Is(err, moderationdomain.ErrReportResolved):
-			c.JSON(http.StatusConflict, authhttp.ErrorResponse{Error: "already_reviewed", Message: err.Error()})
+			httpapi.Fail(c, http.StatusConflict, "already_reviewed", "Already reviewed")
 		default:
-			c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "review_failed", Message: err.Error()})
+			httpapi.Fail(c, http.StatusInternalServerError, "review_failed", "Review failed")
 		}
 		return
 	}
@@ -300,17 +297,18 @@ func (h *Handler) notifyModerationOutcome(ctx context.Context, rep *moderationdo
 }
 
 // ListReports returns pending and reviewed reports for administrators in reverse chronological order.
-// @ID communityListReports
 // @Summary List content reports (Admin)
+// @Security SessionCookie
 // @Tags Community
 // @Produce json
 // @Param status query string false "Optional status filter: pending, approved, rejected"
 // @Param page query int false "Page number (default 1)"
 // @Param pageSize query int false "Page size (default 20, max 100)"
 // @Success 200 {object} ReportListResponse
-// @Failure 400 {object} authhttp.ErrorResponse
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
+// @Failure 400,401,403 {object} authhttp.ErrorResponse
+// @Failure 500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityListReports
 // @Router /api/community/reports [get]
 func (h *Handler) ListReports(c *gin.Context) {
 	if _, ok := authhttp.RequireAdmin(c, h.resolver); !ok {
@@ -334,10 +332,10 @@ func (h *Handler) ListReports(c *gin.Context) {
 	items, total, err := h.store.ListReports(c.Request.Context(), statusFilter, page, pageSize)
 	if err != nil {
 		if errors.Is(err, moderationdomain.ErrInvalidStatusFilter) {
-			c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_status", Message: err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "invalid_status", "Invalid status")
 			return
 		}
-		c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "list_failed", Message: err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "list_failed", "List failed")
 		return
 	}
 

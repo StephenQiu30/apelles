@@ -2,9 +2,9 @@ package agent
 
 import (
 	"context"
-	"net/http"
 	"sync"
 
+	agenthttp "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/http"
 	"github.com/StephenQiu30/apelles/backend/internal/creation"
 	"github.com/StephenQiu30/apelles/backend/internal/identity"
 	"github.com/gin-gonic/gin"
@@ -28,7 +28,7 @@ type RuntimeDeps struct {
 // impacting other business modules.
 func Mount(router *gin.Engine, deps RuntimeDeps) {
 	if deps.Config.Disabled {
-		registerDisabledRoutes(router)
+		agenthttp.RegisterDisabledRoutes(router)
 		return
 	}
 
@@ -56,16 +56,4 @@ func Mount(router *gin.Engine, deps RuntimeDeps) {
 	if deps.Lifecycle != nil && deps.Pool != nil {
 		background.Go(func() { rag.Run(deps.Lifecycle) })
 	}
-}
-
-func registerDisabledRoutes(router gin.IRouter) {
-	disabled := func(c *gin.Context) {
-		c.Header("Cache-Control", "no-store")
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "agent_service_disabled"})
-	}
-	router.Any("/api/assistant/*path", disabled)
-	router.Any("/api/studio/workspaces/:workspaceId/ips/:ipId/knowledge/*path", disabled)
-	router.Any("/api/works/:workId/knowledge/*path", disabled)
-	router.Any("/api/works/:workId/remix/knowledge/*path", disabled)
-	router.Any("/internal/agent/*path", disabled)
 }

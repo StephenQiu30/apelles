@@ -1,6 +1,9 @@
 package studio
 
-import "github.com/StephenQiu30/apelles/backend/internal/creation/domain"
+import (
+	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
+)
 
 // AccessResponse identifies the caller's active workspace role.
 type AccessResponse struct {
@@ -9,9 +12,7 @@ type AccessResponse struct {
 }
 
 // ErrorResponse is a stable error code for API consumers.
-type ErrorResponse struct {
-	Error string `json:"error" example:"workspace_access_denied"`
-}
+type ErrorResponse = httpapi.ErrorResponse
 
 // CreateIPRequest names the project to create in the current workspace.
 type CreateIPRequest struct {

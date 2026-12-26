@@ -4,13 +4,13 @@ package tasks
 import (
 	"crypto/subtle"
 	"errors"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
 	taskdb "github.com/StephenQiu30/apelles/backend/internal/agent/adapter/postgres/tasks"
 	"github.com/StephenQiu30/apelles/backend/internal/agent/application/tasks"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -18,7 +18,7 @@ func Register(router *gin.Engine, store taskdb.Store, token string, lease time.D
 	expected := []byte("Bearer " + token)
 	group := router.Group("/internal/agent", func(c *gin.Context) {
 		if subtle.ConstantTimeCompare([]byte(c.GetHeader("Authorization")), expected) != 1 {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			httpapi.Fail(c, http.StatusUnauthorized, "unauthorized", "")
 			return
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 112*1024)
@@ -29,7 +29,7 @@ func Register(router *gin.Engine, store taskdb.Store, token string, lease time.D
 			RequestID string `json:"requestId" binding:"required,max=128"`
 			Prompt    string `json:"prompt" binding:"required,max=4096"`
 		}
-		if c.ShouldBindJSON(&input) != nil || strings.TrimSpace(input.RequestID) == "" || strings.TrimSpace(input.Prompt) == "" {
+		if httpapi.DecodeJSON(c, &input) != nil || strings.TrimSpace(input.RequestID) == "" || strings.TrimSpace(input.Prompt) == "" {
 			invalid(c)
 			return
 		}
@@ -58,7 +58,7 @@ func Register(router *gin.Engine, store taskdb.Store, token string, lease time.D
 			RunID   string `json:"runId" binding:"required,uuid"`
 			StepID  string `json:"stepId" binding:"required,uuid"`
 		}
-		if c.ShouldBindJSON(&input) != nil {
+		if httpapi.DecodeJSON(c, &input) != nil {
 			invalid(c)
 			return
 		}
@@ -73,7 +73,7 @@ func Register(router *gin.Engine, store taskdb.Store, token string, lease time.D
 			StepID string `uri:"stepId" binding:"required,uuid"`
 		}
 		var receipt tasks.Receipt
-		if c.ShouldBindUri(&params) != nil || c.ShouldBindJSON(&receipt) != nil {
+		if c.ShouldBindUri(&params) != nil || httpapi.DecodeJSON(c, &receipt) != nil {
 			invalid(c)
 			return
 		}
@@ -88,19 +88,18 @@ func Register(router *gin.Engine, store taskdb.Store, token string, lease time.D
 	})
 }
 
-func invalid(c *gin.Context) { c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"}) }
+func invalid(c *gin.Context) { httpapi.Fail(c, http.StatusBadRequest, "invalid_request", "") }
 
 func writeError(c *gin.Context, err error) bool {
 	switch {
 	case err == nil:
 		return false
 	case errors.Is(err, tasks.ErrNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": "not_found"})
+		httpapi.Fail(c, http.StatusNotFound, "not_found", "")
 	case errors.Is(err, tasks.ErrConflict):
-		c.JSON(http.StatusConflict, gin.H{"error": "conflict"})
+		httpapi.Fail(c, http.StatusConflict, "conflict", "")
 	default:
-		slog.Error("Agent task request failed", "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "")
 	}
 	return true
 }

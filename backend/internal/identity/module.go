@@ -3,11 +3,12 @@ package identity
 
 import (
 	"context"
+	"net/http"
 
 	httpapi "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http"
-
 	accesshttp "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/access"
 	accountshttp "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/accounts"
+	"github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/auth"
 	sessionshttp "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/sessions"
 	accesspg "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/postgres/access"
 	accountspg "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/postgres/accounts"
@@ -18,10 +19,14 @@ import (
 	sessionsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/sessions"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 )
 
 // SessionCookieName is the opaque session cookie issued by identity.
 const SessionCookieName = sessionsapp.SessionCookieName
+
+// SessionToken reads the session credential shared by all HTTP adapters.
+func SessionToken(r *http.Request) string { return auth.Token(r) }
 
 var (
 	// ErrInvalidSession indicates a missing or expired session.
@@ -43,6 +48,19 @@ type Actor struct {
 // SessionResolver resolves an opaque session token.
 type SessionResolver func(ctx context.Context, token string) (*Actor, error)
 
+// FromRequest resolves a required browser session using the current request context.
+func (resolve SessionResolver) FromRequest(r *http.Request) (*Actor, error) {
+	token := SessionToken(r)
+	if token == "" {
+		return nil, ErrInvalidSession
+	}
+	actor, err := resolve(r.Context(), token)
+	if err == nil && (actor == nil || actor.ID == "") {
+		return nil, ErrInvalidSession
+	}
+	return actor, err
+}
+
 // Module owns identity's storage and HTTP handlers.
 type Module struct {
 	routes httpapi.Routes
@@ -51,15 +69,16 @@ type Module struct {
 }
 
 // New builds identity with PostgreSQL storage.
-func New(pool *pgxpool.Pool, cfg Config) *Module {
-	return NewWithStores(accountspg.NewPostgresStore(pool), sessionspg.NewPostgresStore(pool), accesspg.NewPostgresStore(pool), cfg.options())
+func New(pool *pgxpool.Pool, db *gorm.DB, cfg Config) *Module {
+	return NewWithStores(accountspg.NewPostgresStore(pool), sessionspg.NewPostgresStore(db), accesspg.NewPostgresStore(pool), cfg.options())
 }
 
 // NewWithStores builds identity with explicit stores.
 func NewWithStores(users accountsapp.Store, tokens sessionsapp.Store, invites accessapp.Store, opts Options) *Module {
 	return &Module{
 		routes: httpapi.Routes{
-			Accounts: accountshttp.NewHandlerWithOptions(users, tokens, accountshttp.Options{
+			RequireSession: auth.RequireSession(tokens, users),
+			Accounts: accountshttp.NewHandlerWithOptions(users, accountshttp.Options{
 				DevExposeTokens: opts.DevExposeTokens,
 				Mailer:          opts.Mailer,
 				AuthLimiter:     opts.AuthLimiter,
@@ -69,7 +88,7 @@ func NewWithStores(users accountsapp.Store, tokens sessionsapp.Store, invites ac
 				CookieSecure: opts.CookieSecure,
 				AuthLimiter:  opts.AuthLimiter,
 			}),
-			Access: accesshttp.NewHandlerWithOptions(invites, users, tokens, accesshttp.Options{
+			Access: accesshttp.NewHandlerWithOptions(invites, users, accesshttp.Options{
 				DevExposeTokens: opts.DevExposeTokens,
 				Mailer:          opts.Mailer,
 			}),

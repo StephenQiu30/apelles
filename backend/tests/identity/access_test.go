@@ -22,7 +22,7 @@ func createAdminAndLogin(t *testing.T, accStore accountsapp.Store, sessStore ses
 	if err != nil {
 		t.Fatal(err)
 	}
-	rawToken, _, err := sessStore.CreateSession(t.Context(), adminAcc.ID, sessionsapp.DefaultSessionTTL)
+	rawToken, _, err := sessStore.CreateSession(t.Context(), adminAcc.ID, adminAcc.Version, sessionsapp.DefaultSessionTTL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func createStudentAndLogin(t *testing.T, accStore accountsapp.Store, sessStore s
 			t.Fatal(err)
 		}
 	}
-	rawToken, _, err := sessStore.CreateSession(t.Context(), acc.ID, sessionsapp.DefaultSessionTTL)
+	rawToken, _, err := sessStore.CreateSession(t.Context(), acc.ID, acc.Version, sessionsapp.DefaultSessionTTL)
 	if err != nil {
 		t.Fatal(err)
 	}

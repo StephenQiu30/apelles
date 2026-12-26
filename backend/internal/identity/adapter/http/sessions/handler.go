@@ -2,15 +2,15 @@ package sessions
 
 import (
 	"errors"
-	"math"
 	"net/http"
-	"strconv"
-	"time"
 
 	accountshttp "github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/accounts"
+	"github.com/StephenQiu30/apelles/backend/internal/identity/adapter/http/auth"
 	accountsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/accounts"
 	sessionsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/sessions"
 	accountsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/accounts"
+	sessionsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/sessions"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -69,19 +69,6 @@ func toCurrentUserResponse(acc *accountsdomain.Account) CurrentUserResponse {
 	}
 }
 
-func writeRateLimitError(c *gin.Context, retryAfter time.Duration) {
-	secs := int(math.Ceil(retryAfter.Seconds()))
-	if secs < 1 {
-		secs = 1
-	}
-	c.Header("Retry-After", strconv.Itoa(secs))
-	c.JSON(http.StatusTooManyRequests, accountshttp.ErrorResponse{
-		Error:             "rate_limited",
-		Message:           "Too many login attempts, please try again later",
-		RetryAfterSeconds: secs,
-	})
-}
-
 // Login godoc
 // @Summary User login
 // @Description Authenticates email and password, returning user profile and setting session cookie.
@@ -90,49 +77,42 @@ func writeRateLimitError(c *gin.Context, retryAfter time.Duration) {
 // @Produce json
 // @Param body body LoginRequest true "Login credentials"
 // @Success 200 {object} CurrentUserResponse
-// @Failure 400 {object} accountshttp.ErrorResponse
-// @Failure 401 {object} accountshttp.ErrorResponse
-// @Failure 403 {object} accountshttp.ErrorResponse
-// @Failure 429 {object} accountshttp.ErrorResponse
+// @Failure 400,401,403,413,429,500,503 {object} httpapi.ErrorResponse
+// @Header 429 {integer} Retry-After "Seconds before retry"
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/identity/sessions [post]
 // @ID identityLogin
 func (h *Handler) Login(c *gin.Context) {
 	if allowed, retryAfter := h.authLimiter.Allow("login:" + c.ClientIP()); !allowed {
-		writeRateLimitError(c, retryAfter)
+		httpapi.RateLimited(c, retryAfter)
 		return
 	}
 
 	var req LoginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, accountshttp.ErrorResponse{
-			Error:   "invalid_request",
-			Message: "Email and password are required",
-		})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
-	acc, err := h.accounts.Authenticate(c.Request.Context(), req.Email, req.Password)
+	acc, err := accountsapp.Authenticate(c.Request.Context(), h.accounts, req.Email, req.Password)
 	if err != nil {
-		if errors.Is(err, accountsdomain.ErrAccountSuspended) {
-			c.JSON(http.StatusForbidden, accountshttp.ErrorResponse{
-				Error:   "account_suspended",
-				Message: "Account has been suspended",
-			})
-			return
+		switch {
+		case errors.Is(err, accountsdomain.ErrAccountSuspended):
+			httpapi.Fail(c, http.StatusForbidden, "account_suspended", "Account has been suspended")
+		case errors.Is(err, accountsdomain.ErrInvalidPassword):
+			httpapi.Fail(c, http.StatusUnauthorized, "invalid_credentials", "Incorrect email or password")
+		default:
+			httpapi.Fail(c, http.StatusServiceUnavailable, "identity_unavailable", "Login temporarily unavailable")
 		}
-		c.JSON(http.StatusUnauthorized, accountshttp.ErrorResponse{
-			Error:   "invalid_credentials",
-			Message: "Incorrect email or password",
-		})
 		return
 	}
 
-	rawToken, _, err := h.sessions.CreateSession(c.Request.Context(), acc.ID, sessionsapp.DefaultSessionTTL)
+	rawToken, _, err := h.sessions.CreateSession(c.Request.Context(), acc.ID, acc.Version, sessionsapp.DefaultSessionTTL)
+	if errors.Is(err, sessionsdomain.ErrInvalidSession) {
+		httpapi.Fail(c, http.StatusUnauthorized, "invalid_credentials", "Please sign in again")
+		return
+	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, accountshttp.ErrorResponse{
-			Error:   "internal_error",
-			Message: "Failed to establish session",
-		})
+		httpapi.Fail(c, http.StatusServiceUnavailable, "identity_unavailable", "Failed to establish session")
 		return
 	}
 
@@ -146,12 +126,16 @@ func (h *Handler) Login(c *gin.Context) {
 // @Tags sessions
 // @Produce json
 // @Success 204 "No Content"
+// @Failure 500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/identity/sessions/current [delete]
 // @ID identityLogout
 func (h *Handler) Logout(c *gin.Context) {
-	cookie, err := c.Cookie(sessionsapp.SessionCookieName)
-	if err == nil && cookie != "" {
-		_ = h.sessions.RevokeSession(c.Request.Context(), cookie)
+	if token := auth.Token(c.Request); token != "" {
+		if err := h.sessions.RevokeSession(c.Request.Context(), token); err != nil {
+			httpapi.Fail(c, http.StatusServiceUnavailable, "identity_unavailable", "Failed to revoke session")
+			return
+		}
 	}
 	h.setSessionCookie(c, "", -1)
 	c.Status(http.StatusNoContent)
@@ -160,48 +144,14 @@ func (h *Handler) Logout(c *gin.Context) {
 // GetCurrentUser godoc
 // @Summary Get current user
 // @Description Returns the profile of the currently authenticated user based on session cookie.
+// @Security SessionCookie
 // @Tags sessions
 // @Produce json
 // @Success 200 {object} CurrentUserResponse
-// @Failure 401 {object} accountshttp.ErrorResponse
-// @Failure 403 {object} accountshttp.ErrorResponse
+// @Failure 401,403,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
 // @Router /api/identity/me [get]
 // @ID identityGetCurrentUser
 func (h *Handler) GetCurrentUser(c *gin.Context) {
-	cookie, err := c.Cookie(sessionsapp.SessionCookieName)
-	if err != nil || cookie == "" {
-		c.JSON(http.StatusUnauthorized, accountshttp.ErrorResponse{
-			Error:   "unauthorized",
-			Message: "Authentication required",
-		})
-		return
-	}
-
-	sess, err := h.sessions.GetSession(c.Request.Context(), cookie)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, accountshttp.ErrorResponse{
-			Error:   "session_invalid",
-			Message: "Session expired or revoked",
-		})
-		return
-	}
-
-	acc, err := h.accounts.GetAccountByID(c.Request.Context(), sess.UserID)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, accountshttp.ErrorResponse{
-			Error:   "account_not_found",
-			Message: "Account no longer exists",
-		})
-		return
-	}
-
-	if acc.Status == accountsdomain.StatusSuspended {
-		c.JSON(http.StatusForbidden, accountshttp.ErrorResponse{
-			Error:   "account_suspended",
-			Message: "Account has been suspended",
-		})
-		return
-	}
-
-	c.JSON(http.StatusOK, toCurrentUserResponse(acc))
+	c.JSON(http.StatusOK, toCurrentUserResponse(auth.Account(c)))
 }

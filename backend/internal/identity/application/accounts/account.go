@@ -13,7 +13,6 @@ import (
 	"time"
 
 	accountsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/accounts"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // Store defines persistence operations for accounts, one-time tokens, and mail tasks.
@@ -28,6 +27,7 @@ type Store interface {
 	VerifyEmailWithToken(ctx context.Context, rawToken string) (*accountsdomain.Account, error)
 	CreateVerificationToken(ctx context.Context, email string, ttl time.Duration) (string, error)
 	CreatePasswordResetToken(ctx context.Context, email string, ttl time.Duration) (string, error)
+	// Password resets and suspensions must also revoke all sessions atomically.
 	ResetPasswordWithToken(ctx context.Context, rawToken, newPassword string) (*accountsdomain.Account, error)
 	SetAccountStatus(ctx context.Context, id, status string, expectedVersion int) (*accountsdomain.Account, error)
 	AddRole(ctx context.Context, id, role string) (*accountsdomain.Account, error)
@@ -36,11 +36,16 @@ type Store interface {
 	RecordMailTask(ctx context.Context, task accountsdomain.MailTask) error
 	UpdateMailTaskStatus(ctx context.Context, recipient string, purpose accountsdomain.TokenPurpose, rawToken, status string) error
 	GetRecentMailTasks(ctx context.Context, recipient string) []accountsdomain.MailTask
-	Authenticate(ctx context.Context, email, password string) (*accountsdomain.Account, error)
+}
+
+// SessionRevoker invalidates sessions when an in-memory account changes.
+type SessionRevoker interface {
+	RevokeAllForUser(context.Context, string) error
 }
 
 // MemoryStore is an in-memory, thread-safe implementation of Store.
 type MemoryStore struct {
+	sessions  SessionRevoker
 	mu        sync.RWMutex
 	accounts  map[string]*accountsdomain.Account     // id -> Account
 	byEmail   map[string]string                      // email -> id
@@ -49,8 +54,9 @@ type MemoryStore struct {
 }
 
 // NewMemoryStore initializes a new MemoryStore.
-func NewMemoryStore() *MemoryStore {
+func NewMemoryStore(sessions SessionRevoker) *MemoryStore {
 	return &MemoryStore{
+		sessions:  sessions,
 		accounts:  make(map[string]*accountsdomain.Account),
 		byEmail:   make(map[string]string),
 		tokens:    make(map[string]*accountsdomain.StoredToken),
@@ -114,7 +120,7 @@ func (s *MemoryStore) CreateAccount(ctx context.Context, email, password, nickna
 		return nil, "", accountsdomain.ErrDuplicateEmail
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := HashPassword(password)
 	if err != nil {
 		return nil, "", fmt.Errorf("hash password: %w", err)
 	}
@@ -124,7 +130,7 @@ func (s *MemoryStore) CreateAccount(ctx context.Context, email, password, nickna
 		ID:            NewID("usr"),
 		Email:         normEmail,
 		Nickname:      accountsdomain.DefaultNickname(normEmail, nickname),
-		PasswordHash:  string(hash),
+		PasswordHash:  hash,
 		EmailVerified: false,
 		Status:        accountsdomain.StatusActive,
 		Roles:         []string{"student"},
@@ -199,7 +205,7 @@ func (s *MemoryStore) EnsureBootstrapAdmin(ctx context.Context, email, password 
 		return CloneAccount(acc), nil
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := HashPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("hash bootstrap admin password: %w", err)
 	}
@@ -209,7 +215,7 @@ func (s *MemoryStore) EnsureBootstrapAdmin(ctx context.Context, email, password 
 		ID:            NewID("usr"),
 		Email:         normEmail,
 		Nickname:      accountsdomain.DefaultNickname(normEmail, ""),
-		PasswordHash:  string(hash),
+		PasswordHash:  hash,
 		EmailVerified: true,
 		Status:        accountsdomain.StatusActive,
 		Roles:         []string{"student", "admin"},
@@ -219,26 +225,6 @@ func (s *MemoryStore) EnsureBootstrapAdmin(ctx context.Context, email, password 
 	}
 	s.accounts[acc.ID] = acc
 	s.byEmail[normEmail] = acc.ID
-	return CloneAccount(acc), nil
-}
-
-// Authenticate verifies email and password against stored hash.
-func (s *MemoryStore) Authenticate(ctx context.Context, email, password string) (*accountsdomain.Account, error) {
-	normEmail := accountsdomain.NormalizeEmail(email)
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	id, exists := s.byEmail[normEmail]
-	if !exists {
-		return nil, accountsdomain.ErrInvalidPassword
-	}
-	acc := s.accounts[id]
-	if acc.Status == accountsdomain.StatusSuspended {
-		return nil, accountsdomain.ErrAccountSuspended
-	}
-	if err := bcrypt.CompareHashAndPassword([]byte(acc.PasswordHash), []byte(password)); err != nil {
-		return nil, accountsdomain.ErrInvalidPassword
-	}
 	return CloneAccount(acc), nil
 }
 
@@ -495,14 +481,17 @@ func (s *MemoryStore) ResetPasswordWithToken(ctx context.Context, rawToken, newP
 		return nil, accountsdomain.ErrAccountNotFound
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	hash, err := HashPassword(newPassword)
 	if err != nil {
 		return nil, fmt.Errorf("hash password: %w", err)
 	}
 
+	if err := s.sessions.RevokeAllForUser(ctx, id); err != nil {
+		return nil, err
+	}
 	st.Consumed = true
 	acc := s.accounts[id]
-	acc.PasswordHash = string(hash)
+	acc.PasswordHash = hash
 	acc.Version++
 	acc.UpdatedAt = time.Now()
 
@@ -526,6 +515,11 @@ func (s *MemoryStore) SetAccountStatus(ctx context.Context, id, status string, e
 		return nil, accountsdomain.ErrVersionConflict
 	}
 
+	if status == accountsdomain.StatusSuspended {
+		if err := s.sessions.RevokeAllForUser(ctx, id); err != nil {
+			return nil, err
+		}
+	}
 	acc.Status = status
 	acc.Version++
 	acc.UpdatedAt = time.Now()

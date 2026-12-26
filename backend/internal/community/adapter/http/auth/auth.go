@@ -7,10 +7,9 @@ import (
 	"strings"
 
 	"github.com/StephenQiu30/apelles/backend/internal/identity"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
-
-const ()
 
 var (
 	// ErrUnauthenticated indicates missing, invalid, or expired session credentials.
@@ -26,10 +25,7 @@ var (
 )
 
 // ErrorResponse is the standard error envelope returned by community HTTP handlers.
-type ErrorResponse struct {
-	Error   string `json:"error" example:"unauthorized"`
-	Message string `json:"message,omitempty" example:"authentication required"`
-}
+type ErrorResponse = httpapi.ErrorResponse
 
 // Actor represents an authenticated caller resolved from identity.
 type Actor struct {
@@ -90,8 +86,8 @@ type CourseAccessChecker func(ctx context.Context, courseID, userID string) (boo
 // ResolveActor strictly resolves an authenticated caller from the ai2_session cookie.
 // It never falls back to headers or mock identities.
 func ResolveActor(c *gin.Context, resolver SessionResolver) (*Actor, error) {
-	cookie, err := c.Cookie(identity.SessionCookieName)
-	if err != nil || strings.TrimSpace(cookie) == "" {
+	cookie := identity.SessionToken(c.Request)
+	if cookie == "" {
 		return nil, ErrUnauthenticated
 	}
 	if resolver == nil {
@@ -113,44 +109,26 @@ func ResolveActor(c *gin.Context, resolver SessionResolver) (*Actor, error) {
 // OptionalActor attempts to resolve the caller for endpoints that also support guest reads.
 // Missing or invalid sessions resolve to (nil, nil) so guests only receive public fields.
 func OptionalActor(c *gin.Context, resolver SessionResolver) (*Actor, error) {
-	cookie, err := c.Cookie(identity.SessionCookieName)
-	if err != nil || strings.TrimSpace(cookie) == "" {
+	actor, err := ResolveActor(c, resolver)
+	if errors.Is(err, ErrUnauthenticated) {
 		return nil, nil
 	}
-	if resolver == nil {
-		return nil, nil
-	}
-	actor, err := resolver(c.Request.Context(), cookie)
-	if err != nil {
-		if errors.Is(err, ErrUnauthenticated) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	if actor == nil || strings.TrimSpace(actor.UserID) == "" {
-		return nil, nil
-	}
-	if actor.IsSuspended() {
-		return nil, ErrAccountSuspended
-	}
-	return actor, nil
+	return actor, err
 }
 
 // WriteAuthError writes the HTTP error response corresponding to an auth error.
 func WriteAuthError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrUnauthenticated):
-		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "unauthorized", Message: "authentication required"})
+		httpapi.Fail(c, http.StatusUnauthorized, "unauthorized", "authentication required")
 	case errors.Is(err, ErrAccountSuspended):
-		c.JSON(http.StatusForbidden, ErrorResponse{Error: "account_suspended", Message: "account has been suspended"})
+		httpapi.Fail(c, http.StatusForbidden, "account_suspended", "account has been suspended")
 	case errors.Is(err, ErrEmailNotVerified):
-		c.JSON(http.StatusForbidden, ErrorResponse{Error: "email_not_verified", Message: "email verification is required"})
+		httpapi.Fail(c, http.StatusForbidden, "email_not_verified", "email verification is required")
 	case errors.Is(err, ErrForbidden):
-		c.JSON(http.StatusForbidden, ErrorResponse{Error: "forbidden", Message: "insufficient permissions"})
-	case errors.Is(err, ErrDependencyUnavailable):
-		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "service_unavailable", Message: "authorization service unavailable"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "insufficient permissions")
 	default:
-		c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "unauthorized", Message: err.Error()})
+		httpapi.Fail(c, http.StatusServiceUnavailable, "service_unavailable", "authorization service unavailable")
 	}
 }
 

@@ -10,19 +10,21 @@ import (
 )
 
 // @Summary Observe render status changes for a work
-// @ID studioRenderEvents
+// @Security SessionCookie
 // @Tags studio
 // @Produce text/event-stream
 // @Param workspaceId path string true "Workspace ID"
 // @Param ipId path string true "IP ID"
 // @Param workId path string true "Work ID"
 // @Success 200 {string} string
-// @Failure 401,403,503 {object} ErrorResponse
+// @Failure 401,403,500,503 {object} ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioRenderEvents
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/works/{workId}/renders/events [get]
 func (h *Handler) renderEvents(d *application.Delivery) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx := c.Request.Context()
-		token, _ := c.Cookie(identity.SessionCookieName)
+		token := identity.SessionToken(c.Request)
 		ip, work := c.Param("ipId"), c.Param("workId")
 		previous := ""
 		tick := time.NewTicker(time.Second)

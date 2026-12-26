@@ -11,9 +11,10 @@ import (
 )
 
 var (
-	ErrUnauthorized     = errors.New("valid authenticated session required")
-	ErrAccountSuspended = errors.New("account is suspended")
-	ErrForbidden        = errors.New("insufficient permissions")
+	ErrIdentityUnavailable = errors.New("authentication temporarily unavailable")
+	ErrUnauthorized        = errors.New("valid authenticated session required")
+	ErrAccountSuspended    = errors.New("account is suspended")
+	ErrForbidden           = errors.New("insufficient permissions")
 )
 
 // Actor represents a verified caller resolved from an opaque session via the identity service.
@@ -47,26 +48,30 @@ func (a *Actor) IsAdmin() bool {
 type SessionResolver func(ctx context.Context, opaqueSession string) (*Actor, error)
 
 func (m *Handler) authenticate(c *gin.Context) (*Actor, bool) {
-	cookie, err := c.Cookie(identity.SessionCookieName)
-	if err != nil || strings.TrimSpace(cookie) == "" {
-		c.JSON(http.StatusUnauthorized, ErrorResponse{Code: http.StatusUnauthorized, Message: ErrUnauthorized.Error()})
+	cookie := identity.SessionToken(c.Request)
+	if cookie == "" {
+		fail(c, http.StatusUnauthorized, "unauthorized", ErrUnauthorized.Error())
 		return nil, false
 	}
 	actor, err := m.sessionResolver(c.Request.Context(), cookie)
 	if err != nil {
-		if errors.Is(err, ErrAccountSuspended) {
-			c.JSON(http.StatusForbidden, ErrorResponse{Code: http.StatusForbidden, Message: ErrAccountSuspended.Error()})
+		if errors.Is(err, ErrIdentityUnavailable) {
+			fail(c, http.StatusServiceUnavailable, "identity_unavailable", ErrIdentityUnavailable.Error())
 			return nil, false
 		}
-		c.JSON(http.StatusUnauthorized, ErrorResponse{Code: http.StatusUnauthorized, Message: ErrUnauthorized.Error()})
+		if errors.Is(err, ErrAccountSuspended) {
+			fail(c, http.StatusForbidden, "account_suspended", ErrAccountSuspended.Error())
+			return nil, false
+		}
+		fail(c, http.StatusUnauthorized, "unauthorized", ErrUnauthorized.Error())
 		return nil, false
 	}
 	if actor == nil || strings.TrimSpace(actor.UserID) == "" {
-		c.JSON(http.StatusUnauthorized, ErrorResponse{Code: http.StatusUnauthorized, Message: ErrUnauthorized.Error()})
+		fail(c, http.StatusUnauthorized, "unauthorized", ErrUnauthorized.Error())
 		return nil, false
 	}
 	if strings.EqualFold(actor.AccountStatus, "suspended") {
-		c.JSON(http.StatusForbidden, ErrorResponse{Code: http.StatusForbidden, Message: ErrAccountSuspended.Error()})
+		fail(c, http.StatusForbidden, "account_suspended", ErrAccountSuspended.Error())
 		return nil, false
 	}
 	return actor, true
@@ -78,7 +83,7 @@ func (m *Handler) requireAdmin(c *gin.Context) (*Actor, bool) {
 		return nil, false
 	}
 	if !actor.IsAdmin() {
-		c.JSON(http.StatusForbidden, ErrorResponse{Code: http.StatusForbidden, Message: "admin role required"})
+		fail(c, http.StatusForbidden, "forbidden", "admin role required")
 		return nil, false
 	}
 	return actor, true

@@ -4,22 +4,25 @@
 
 ## 本地启动
 
-在仓库根目录执行：
-
-```sh
-docker compose up --build -d frontend
-```
-
-Compose 启动 PostgreSQL、后端和前端。应用入口为 `http://127.0.0.1:3121`，后端就绪检查为 `http://127.0.0.1:3123/api/health`，Swagger 为 `http://127.0.0.1:3123/swagger/index.html`。
-
-`schema.sql` 是数据库结构的唯一事实源。Compose 在数据库卷首次初始化时应用它。原生运行时，在本目录将 `DATABASE_URL` 指向一个空 PostgreSQL 数据库并执行：
+只启动后端时，先在本目录把 `DATABASE_URL` 指向独立的 PostgreSQL。只对空库执行一次 `make init-db`，再启动服务。
 
 ```sh
 make init-db
-SWAGGER_ENABLED=true make run
+AGENT_ENABLED=false SWAGGER_ENABLED=true make run
 ```
 
-`HTTP_ADDR` 默认为 `127.0.0.1:3123`。按需同时设置 `BOOTSTRAP_ADMIN_EMAIL` 与 `BOOTSTRAP_ADMIN_PASSWORD` 创建本地管理员。涉及付费回调或媒体签发时，通过 `PAYMENT_WEBHOOK_SECRET` 和 `PLAYBACK_SIGNING_SECRET` 提供对应密钥。
+默认监听 `127.0.0.1:3123`，可通过 `HTTP_ADDR` 修改。[就绪检查](http://127.0.0.1:3123/api/health)只检查数据库。需要联调页面时，可从仓库根目录执行 `docker compose up --build -d frontend`。Compose 在首次初始化数据库卷时应用 `schema.sql`。
+
+按需同时设置 `BOOTSTRAP_ADMIN_EMAIL` 与 `BOOTSTRAP_ADMIN_PASSWORD` 创建本地管理员。涉及付费回调或媒体签发时，通过 `PAYMENT_WEBHOOK_SECRET` 和 `PLAYBACK_SIGNING_SECRET` 提供对应密钥。
+
+## 后端基础能力
+
+- `internal/infra/postgres` 管理一个连接池。GORM 通过 `stdlib.OpenDBFromPool` 使用 pgx 的连接预算，按需在连接串中配置 `pool_max_conns`。表结构只由 [schema.sql](./schema.sql) 定义，启动时检查结构，不执行迁移。进程退出先关闭 SQL 桥接，再关闭 pgx。
+- 新增数据访问写在业务模块的 PostgreSQL 适配器里。普通会话操作使用 GORM。改密、停用账号时，撤销会话沿用账号写入的同一笔 pgx 事务。不要在事务里从连接池另取句柄。
+- `internal/infra/httpapi` 校验单个 JSON 对象和 Gin 的 `binding` 标签。默认上限 1 MiB，部分路由另有更小的限制。成功直接返回声明的 DTO 或空的 204。通用错误使用 `error`、可选 `message` 和 `requestId`。每个响应都带 `X-Request-ID`，业务幂等键由各模块单独验证。
+- `POST /api/identity/sessions` 签发 HttpOnly 的 `ai2_session`，`GET /api/identity/me` 查询当前身份，`DELETE /api/identity/sessions/current` 撤销会话。HTTPS 环境设置 `COOKIE_SECURE=true`。身份模块校验登录态，资源权限由所属模块判断。浏览器通过同源路径写入，限流默认使用直连地址。
+
+依赖方向和模块职责见[工程规范](../workspace/content/03-项目文档与设计规范.md#工程规范与目录设计)，事务和交付流程见[后端工程设计](../workspace/content/design/034-后端工程生命周期与交付设计.md)。
 
 ## 制作知识问答
 
@@ -44,4 +47,6 @@ make generate
 make check build
 ```
 
-`make generate` 生成一份 Swagger。进程启动依赖已初始化的数据库。用 `TEST_DATABASE_URL` 指向隔离且已初始化的数据库，可运行 `tests/` 中的数据库集成验收。
+`make generate` 从 Go DTO 和 Swaggo 注解生成 `api/docs.go` 与 `api/swagger.json`，生成物由 Git 忽略。设置 `SWAGGER_ENABLED=true` 后可访问 [Swagger UI](http://127.0.0.1:3123/swagger/index.html) 和 [JSON 契约](http://127.0.0.1:3123/swagger/doc.json)。浏览器先调用登录接口，之后自动携带同源 Cookie。
+
+`go test ./tests/app -run TestSwaggerMatchesRouter` 可独立检查路由、唯一操作 ID、请求 ID 响应头和需要登录的接口。完整验收前，将 `TEST_DATABASE_URL` 指向已初始化的隔离库。不要把测试指向业务库。

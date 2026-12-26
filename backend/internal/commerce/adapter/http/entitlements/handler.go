@@ -6,6 +6,7 @@ import (
 	authhttp "github.com/StephenQiu30/apelles/backend/internal/commerce/adapter/http/auth"
 	entitlementsapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/entitlements"
 	entitlementsdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/entitlements"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -24,12 +25,14 @@ func NewHandler(store entitlementsapp.Store, resolver authhttp.Resolver) *Handle
 }
 
 // ListMyEntitlements returns all active and revoked grants for the current authenticated user.
-// @ID commerceListMyEntitlements
 // @Summary List current user entitlements
+// @Security SessionCookie
 // @Tags Commerce
 // @Produce json
 // @Success 200 {array} EntitlementResponse
-// @Failure 401 {object} map[string]string
+// @Failure 401,403,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID commerceListMyEntitlements
 // @Router /api/commerce/me/entitlements [get]
 func (h *Handler) ListMyEntitlements(c *gin.Context) {
 	principal, ok := authhttp.ResolvePrincipal(c, h.resolver)
@@ -39,7 +42,7 @@ func (h *Handler) ListMyEntitlements(c *gin.Context) {
 
 	list, err := h.store.ListUserEntitlements(c.Request.Context(), principal.UserID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		return
 	}
 

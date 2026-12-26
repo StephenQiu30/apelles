@@ -24,12 +24,15 @@ func TestImportBoundaries(t *testing.T) {
 		from := imports[0]
 		root, layer := moduleLayer(strings.TrimPrefix(from, internal))
 		command := strings.HasPrefix(from, module+"/cmd/")
+		httpAdapter := strings.HasPrefix(from+"/", internal+root+"/adapter/http/")
 		for _, to := range imports[1:] {
 			relative, projectImport := strings.CutPrefix(to, internal)
 			target, targetLayer := moduleLayer(relative)
 			if projectImport {
 				switch {
 				case target == "app" && command:
+					continue
+				case relative == "infra/httpapi" && httpAdapter:
 					continue
 				case target == "infra" && (root == "app" || command):
 					continue
@@ -43,7 +46,9 @@ func TestImportBoundaries(t *testing.T) {
 				continue
 			}
 			if (layer == "application" || layer == "domain") &&
-				(to == "net/http" || strings.HasPrefix(to, "github.com/gin-gonic/") || strings.HasPrefix(to, "github.com/jackc/pgx/")) {
+				(to == "net/http" || to == "database/sql" || strings.HasPrefix(to, "database/sql/") ||
+					strings.HasPrefix(to, "gorm.io/") || strings.HasPrefix(to, "github.com/gin-gonic/") ||
+					strings.HasPrefix(to, "github.com/jackc/pgx/")) {
 				t.Errorf("%s imports %s. Transport and storage frameworks belong in adapters.", from, to)
 			}
 		}

@@ -15,6 +15,7 @@ import (
 	"github.com/StephenQiu30/apelles/backend/internal/agent/application/knowledge"
 	"github.com/StephenQiu30/apelles/backend/internal/creation"
 	"github.com/StephenQiu30/apelles/backend/internal/identity"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -111,7 +112,11 @@ func ragSetup(t *testing.T, real bool) *ragFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(pool.Close)
+	db, err := postgres.FromPool(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
 	sql, err := os.ReadFile("../../schema.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +124,7 @@ func ragSetup(t *testing.T, real bool) *ragFixture {
 	if _, err := pool.Exec(t.Context(), string(sql)); err != nil {
 		t.Fatal(err)
 	}
-	accounts := identity.New(pool, identity.Config{})
+	accounts := identity.New(pool, db.GORM, identity.Config{})
 	source := creation.New(pool, accounts, nil)
 	measured := &measuredVectors{ProductionVectors: vectors}
 	f := &ragFixture{measured: measured, t: t, pool: pool, rag: knowledge.NewProductionRAG(source, pg.IndexJobs{Pool: pool}, measured), scope: knowledge.ProductionScope{WorkspaceID: schema, UserID: "owner", IPID: "ip"}, vec: fake, source: source}

@@ -5,10 +5,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
-
-const ()
 
 var (
 	ErrUnauthenticated     = errors.New("authentication required")
@@ -57,29 +56,31 @@ func DenyAllResolver(_ *gin.Context) (*Principal, error) {
 // ResolvePrincipal resolves the caller and writes an appropriate HTTP error response if unsuccessful.
 func ResolvePrincipal(c *gin.Context, resolver Resolver) (*Principal, bool) {
 	if resolver == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": ErrUnauthenticated.Error()})
+		httpapi.Fail(c, http.StatusUnauthorized, ErrUnauthenticated.Error(), "")
 		return nil, false
 	}
 	principal, err := resolver(c)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrUnauthenticated):
-			c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
-		case errors.Is(err, ErrAccountSuspended), errors.Is(err, ErrForbidden):
-			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusUnauthorized, ErrUnauthenticated.Error(), "")
+		case errors.Is(err, ErrAccountSuspended):
+			httpapi.Fail(c, http.StatusForbidden, ErrAccountSuspended.Error(), "")
+		case errors.Is(err, ErrForbidden):
+			httpapi.Fail(c, http.StatusForbidden, ErrForbidden.Error(), "")
 		case errors.Is(err, ErrIdentityUnavailable):
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusServiceUnavailable, ErrIdentityUnavailable.Error(), "")
 		default:
-			c.JSON(http.StatusUnauthorized, gin.H{"error": ErrUnauthenticated.Error()})
+			httpapi.Fail(c, http.StatusUnauthorized, ErrUnauthenticated.Error(), "")
 		}
 		return nil, false
 	}
 	if principal == nil || principal.UserID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": ErrUnauthenticated.Error()})
+		httpapi.Fail(c, http.StatusUnauthorized, ErrUnauthenticated.Error(), "")
 		return nil, false
 	}
 	if principal.AccountStatus == "suspended" {
-		c.JSON(http.StatusForbidden, gin.H{"error": ErrAccountSuspended.Error()})
+		httpapi.Fail(c, http.StatusForbidden, ErrAccountSuspended.Error(), "")
 		return nil, false
 	}
 	return principal, true

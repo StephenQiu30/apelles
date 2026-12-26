@@ -6,25 +6,27 @@ import (
 	"time"
 
 	sessionsapp "github.com/StephenQiu30/apelles/backend/internal/identity/application/sessions"
+	accountsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/accounts"
 	sessionsdomain "github.com/StephenQiu30/apelles/backend/internal/identity/domain/sessions"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-// PostgresStore implements Store backed by PostgreSQL via pgxpool.
+// PostgresStore implements session persistence using a database or transaction.
 type PostgresStore struct {
-	pool *pgxpool.Pool
+	db *gorm.DB
 }
 
 // NewPostgresStore creates a PostgreSQL-backed session store.
-func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore {
-	return &PostgresStore{pool: pool}
+func NewPostgresStore(db *gorm.DB) *PostgresStore {
+	return &PostgresStore{db: db}
 }
 
 var _ sessionsapp.Store = (*PostgresStore)(nil)
 
 // CreateSession generates a random opaque session token, stores its SHA-256 hash, and returns the raw token.
-func (s *PostgresStore) CreateSession(ctx context.Context, userID string, ttl time.Duration) (string, *sessionsdomain.Session, error) {
+func (s *PostgresStore) CreateSession(ctx context.Context, userID string, accountVersion int, ttl time.Duration) (string, *sessionsdomain.Session, error) {
 	rawToken := sessionsapp.GenerateRandomToken(32)
 	sID := sessionsapp.HashToken(rawToken)
 	now := time.Now().UTC()
@@ -37,28 +39,33 @@ func (s *PostgresStore) CreateSession(ctx context.Context, userID string, ttl ti
 		CreatedAt: now,
 	}
 
-	_, err := s.pool.Exec(ctx, `
-		INSERT INTO sessions (id, user_id, expires_at, revoked, version, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
-	`, sess.ID, sess.UserID, sess.ExpiresAt, sess.Revoked, sess.Version, sess.CreatedAt)
+	// Don't issue a session from a password check that raced a reset or suspension.
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var account struct{ ID string }
+		err := tx.Table("accounts").Select("id").Clauses(clause.Locking{Strength: "SHARE"}).
+			Where("id = ? AND version = ? AND status = ?", userID, accountVersion, accountsdomain.StatusActive).
+			Take(&account).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return sessionsdomain.ErrInvalidSession
+		}
+		if err != nil {
+			return err
+		}
+		return tx.Table("sessions").Create(sess).Error
+	})
 	if err != nil {
 		return "", nil, err
 	}
-	sessCopy := *sess
-	return rawToken, &sessCopy, nil
+	return rawToken, sess, nil
 }
 
 // GetSession retrieves an active session by raw token, rejecting revoked or expired sessions.
 func (s *PostgresStore) GetSession(ctx context.Context, rawToken string) (*sessionsdomain.Session, error) {
 	sID := sessionsapp.HashToken(rawToken)
 	var sess sessionsdomain.Session
-	err := s.pool.QueryRow(ctx, `
-		SELECT id, user_id, expires_at, revoked, version, created_at
-		FROM sessions
-		WHERE id = $1
-	`, sID).Scan(&sess.ID, &sess.UserID, &sess.ExpiresAt, &sess.Revoked, &sess.Version, &sess.CreatedAt)
+	err := s.db.WithContext(ctx).Table("sessions").Where("id = ?", sID).Take(&sess).Error
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, sessionsdomain.ErrSessionNotFound
 		}
 		return nil, err
@@ -66,38 +73,22 @@ func (s *PostgresStore) GetSession(ctx context.Context, rawToken string) (*sessi
 	if sess.Revoked {
 		return nil, sessionsdomain.ErrSessionRevoked
 	}
-	if time.Now().After(sess.ExpiresAt) {
+	if !time.Now().Before(sess.ExpiresAt) {
 		return nil, sessionsdomain.ErrSessionExpired
 	}
 	return &sess, nil
 }
 
-// GetUserIDBySession resolves the owning user ID for an active session token.
-func (s *PostgresStore) GetUserIDBySession(ctx context.Context, rawToken string) (string, error) {
-	sess, err := s.GetSession(ctx, rawToken)
-	if err != nil {
-		return "", err
-	}
-	return sess.UserID, nil
-}
-
 // RevokeSession marks a single session revoked idempotently.
 func (s *PostgresStore) RevokeSession(ctx context.Context, rawToken string) error {
-	sID := sessionsapp.HashToken(rawToken)
-	_, err := s.pool.Exec(ctx, `
-		UPDATE sessions
-		SET revoked = TRUE, version = version + 1
-		WHERE id = $1 AND revoked = FALSE
-	`, sID)
-	return err
+	return s.db.WithContext(ctx).Table("sessions").
+		Where("id = ? AND revoked = FALSE", sessionsapp.HashToken(rawToken)).
+		Updates(map[string]any{"revoked": true, "version": gorm.Expr("version + 1")}).Error
 }
 
-// RevokeAllForUser revokes all active sessions belonging to the user.
-func (s *PostgresStore) RevokeAllForUser(ctx context.Context, userID string) error {
-	_, err := s.pool.Exec(ctx, `
-		UPDATE sessions
-		SET revoked = TRUE, version = version + 1
-		WHERE user_id = $1 AND revoked = FALSE
-	`, userID)
+// RevokeAllForUser joins the caller's pgx account transaction.
+func RevokeAllForUser(ctx context.Context, tx pgx.Tx, userID string) error {
+	_, err := tx.Exec(ctx, `UPDATE sessions SET revoked = TRUE, version = version + 1
+		WHERE user_id = $1 AND revoked = FALSE`, userID)
 	return err
 }

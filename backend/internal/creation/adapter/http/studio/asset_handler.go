@@ -7,6 +7,7 @@ import (
 
 	"github.com/StephenQiu30/apelles/backend/internal/creation/application"
 	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -27,20 +28,20 @@ func (h *Handler) registerAssetRoutes(workspace *gin.RouterGroup) {
 func assetError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, application.ErrAssetInput):
-		c.AbortWithStatusJSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_asset"})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_asset", "")
 	case errors.Is(err, application.ErrAssetObject):
-		c.AbortWithStatusJSON(http.StatusUnprocessableEntity, ErrorResponse{Error: "asset_object_mismatch"})
+		httpapi.Fail(c, http.StatusUnprocessableEntity, "asset_object_mismatch", "")
 	case errors.Is(err, application.ErrAssetConflict):
-		c.AbortWithStatusJSON(http.StatusConflict, ErrorResponse{Error: "asset_already_registered"})
+		httpapi.Fail(c, http.StatusConflict, "asset_already_registered", "")
 	case errors.Is(err, application.ErrAssetStorage):
-		c.AbortWithStatusJSON(http.StatusServiceUnavailable, ErrorResponse{Error: "asset_storage_unavailable"})
+		httpapi.Fail(c, http.StatusServiceUnavailable, "asset_storage_unavailable", "")
 	default:
 		writeError(c, err)
 	}
 }
 
 // @Summary Begin an upload for one file
-// @ID studioBeginAssetUpload
+// @Security SessionCookie
 // @Tags studio
 // @Accept json
 // @Produce json
@@ -49,10 +50,13 @@ func assetError(c *gin.Context, err error) {
 // @Param body body domain.AssetFile true "File declaration"
 // @Success 201 {object} application.UploadTicket
 // @Failure 400,401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioBeginAssetUpload
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/asset-uploads [post]
 func (h *Handler) beginAssetUpload(c *gin.Context) {
 	var file domain.AssetFile
-	if c.ShouldBindJSON(&file) != nil {
+	if httpapi.DecodeJSON(c, &file) != nil {
 		assetError(c, application.ErrAssetInput)
 		return
 	}
@@ -65,7 +69,7 @@ func (h *Handler) beginAssetUpload(c *gin.Context) {
 }
 
 // @Summary Register an uploaded file as an immutable asset version
-// @ID studioRegisterAsset
+// @Security SessionCookie
 // @Tags studio
 // @Accept json
 // @Produce json
@@ -75,10 +79,13 @@ func (h *Handler) beginAssetUpload(c *gin.Context) {
 // @Param body body domain.AssetRights true "Source and permitted scope"
 // @Success 201 {object} domain.AssetVersion
 // @Failure 400,401,403,409,422,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioRegisterAsset
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/asset-uploads/{uploadId}/register [post]
 func (h *Handler) registerAsset(c *gin.Context) {
 	var rights domain.AssetRights
-	if c.ShouldBindJSON(&rights) != nil {
+	if httpapi.DecodeJSON(c, &rights) != nil {
 		assetError(c, application.ErrAssetInput)
 		return
 	}
@@ -91,13 +98,16 @@ func (h *Handler) registerAsset(c *gin.Context) {
 }
 
 // @Summary List visible asset versions
-// @ID studioListAssets
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
 // @Param ipId path string true "IP ID"
 // @Success 200 {object} AssetList
 // @Failure 401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioListAssets
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/assets [get]
 func (h *Handler) listAssets(c *gin.Context) {
 	items, err := h.assets.ListAssets(c.Request.Context(), workspaceActor(c), c.Param("ipId"))
@@ -109,7 +119,7 @@ func (h *Handler) listAssets(c *gin.Context) {
 }
 
 // @Summary Read registered asset metadata
-// @ID studioGetAsset
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
@@ -117,6 +127,9 @@ func (h *Handler) listAssets(c *gin.Context) {
 // @Param assetVersionId path string true "Asset version ID"
 // @Success 200 {object} domain.AssetVersion
 // @Failure 401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioGetAsset
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/assets/{assetVersionId} [get]
 func (h *Handler) getAsset(c *gin.Context) {
 	item, err := h.assets.GetAsset(c.Request.Context(), workspaceActor(c), c.Param("ipId"), c.Param("assetVersionId"))
@@ -128,7 +141,7 @@ func (h *Handler) getAsset(c *gin.Context) {
 }
 
 // @Summary Preview or download the exact file after checking its current permission
-// @ID studioReadAssetContent
+// @Security SessionCookie
 // @Tags studio
 // @Produce application/octet-stream
 // @Param workspaceId path string true "Workspace ID"
@@ -137,6 +150,9 @@ func (h *Handler) getAsset(c *gin.Context) {
 // @Param purpose query string false "Requested use" Enums(browse,download) default(browse)
 // @Success 200 {file} file
 // @Failure 400,401,403,422,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioReadAssetContent
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/assets/{assetVersionId}/content [get]
 func (h *Handler) readAssetContent(c *gin.Context) {
 	purpose := c.DefaultQuery("purpose", "browse")

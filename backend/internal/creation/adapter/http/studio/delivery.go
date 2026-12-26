@@ -11,6 +11,7 @@ import (
 
 	"github.com/StephenQiu30/apelles/backend/internal/creation/application"
 	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -44,26 +45,26 @@ func (h *Handler) RegisterDelivery(router gin.IRouter, d *application.Delivery) 
 func deliveryError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, domain.ErrReleaseNotFound), errors.Is(err, domain.ErrWorkNotFound):
-		c.JSON(404, ErrorResponse{"work_unavailable"})
+		httpapi.Fail(c, 404, "work_unavailable", "")
 	case errors.Is(err, domain.ErrPublicationRender):
-		c.JSON(409, ErrorResponse{"publication_render_unavailable"})
+		httpapi.Fail(c, 409, "publication_render_unavailable", "")
 	case errors.Is(err, domain.ErrPublicationRights):
-		c.JSON(409, ErrorResponse{"publication_rights_missing"})
+		httpapi.Fail(c, 409, "publication_rights_missing", "")
 	case errors.Is(err, domain.ErrDeliveryNotReady):
-		c.JSON(409, ErrorResponse{"review_inputs_or_permissions_missing"})
+		httpapi.Fail(c, 409, "review_inputs_or_permissions_missing", "")
 	case errors.Is(err, domain.ErrWorkConflict):
-		c.JSON(409, ErrorResponse{"work_version_conflict"})
+		httpapi.Fail(c, 409, "work_version_conflict", "")
 	case errors.Is(err, domain.ErrWorkInput):
-		c.JSON(400, ErrorResponse{"invalid_work_input"})
+		httpapi.Fail(c, 400, "invalid_work_input", "")
 	case errors.Is(err, application.ErrAssetStorage), errors.Is(err, application.ErrAssetObject):
-		c.JSON(503, ErrorResponse{"render_storage_unavailable"})
+		httpapi.Fail(c, 503, "render_storage_unavailable", "")
 	default:
 		writeError(c, err)
 	}
 }
 
 // @Summary List frozen review jobs
-// @ID studioListRenders
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Identifier"
@@ -71,6 +72,9 @@ func deliveryError(c *gin.Context, err error) {
 // @Param workId path string true "Identifier"
 // @Success 200 {array} domain.RenderJob
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioListRenders
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/works/{workId}/renders [get]
 func (api deliveryHandler) jobs(c *gin.Context) {
 	jobs, err := api.d.Jobs(c.Request.Context(), workspaceActor(c), c.Param("ipId"), c.Param("workId"))
@@ -90,7 +94,7 @@ func (api deliveryHandler) jobs(c *gin.Context) {
 }
 
 // @Summary Approve and render this storyboard version
-// @ID studioFreezeReview
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Identifier"
@@ -100,11 +104,14 @@ func (api deliveryHandler) jobs(c *gin.Context) {
 // @Param body body ReviewRequest true "Request"
 // @Success 202 {object} domain.RenderJob
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioFreezeReview
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/works/{workId}/renders [post]
 func (api deliveryHandler) freeze(c *gin.Context) {
 	var req ReviewRequest
-	if c.ShouldBindJSON(&req) != nil {
-		c.JSON(400, ErrorResponse{"invalid_review"})
+	if httpapi.DecodeJSON(c, &req) != nil {
+		httpapi.Fail(c, 400, "invalid_review", "")
 		return
 	}
 	job, err := api.d.Start(c.Request.Context(), workspaceActor(c), c.Param("ipId"), c.Param("workId"), req.BoardID, req.Notes)
@@ -116,7 +123,7 @@ func (api deliveryHandler) freeze(c *gin.Context) {
 }
 
 // @Summary Publish the full approved film and breakdown
-// @ID studioPublishWork
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Identifier"
@@ -127,11 +134,14 @@ func (api deliveryHandler) freeze(c *gin.Context) {
 // @Param body body PublishRequest true "Publication and observed state"
 // @Success 201 {object} PublishedVersion
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioPublishWork
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/works/{workId}/renders/{renderId}/publication [post]
 func (api deliveryHandler) publish(c *gin.Context) {
 	var req PublishRequest
-	if c.ShouldBindJSON(&req) != nil {
-		c.JSON(400, ErrorResponse{"invalid_publication"})
+	if httpapi.DecodeJSON(c, &req) != nil {
+		httpapi.Fail(c, 400, "invalid_publication", "")
 		return
 	}
 	v, err := api.d.PublishChecked(c.Request.Context(), workspaceActor(c), c.Param("ipId"), c.Param("workId"), c.Param("renderId"), *req.ExpectedReleaseID, req.ReleaseCopy)
@@ -143,7 +153,7 @@ func (api deliveryHandler) publish(c *gin.Context) {
 }
 
 // @Summary Take down this published work
-// @ID studioWithdrawWork
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Identifier"
@@ -153,10 +163,13 @@ func (api deliveryHandler) publish(c *gin.Context) {
 // @Param body body WithdrawRequest true "Observed state and take-down reason"
 // @Success 204
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioWithdrawWork
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/works/{workId}/publication [delete]
 func (api deliveryHandler) withdraw(c *gin.Context) {
 	var req WithdrawRequest
-	if c.ShouldBindJSON(&req) != nil {
+	if httpapi.DecodeJSON(c, &req) != nil {
 		deliveryError(c, domain.ErrWorkInput)
 		return
 	}
@@ -172,11 +185,13 @@ func publicMediaURL(p domain.Release) string {
 }
 
 // @Summary List available public films
-// @ID listPublishedWorks
 // @Tags works
 // @Produce json
 // @Success 200 {array} domain.Release
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID listPublishedWorks
 // @Router /api/works [get]
 func (api deliveryHandler) list(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
@@ -192,12 +207,14 @@ func (api deliveryHandler) list(c *gin.Context) {
 }
 
 // @Summary Read a current public snapshot
-// @ID getPublishedWork
 // @Tags works
 // @Produce json
 // @Param workId path string true "Identifier"
 // @Success 200 {object} domain.Release
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID getPublishedWork
 // @Router /api/works/{workId} [get]
 func (api deliveryHandler) detail(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
@@ -211,7 +228,7 @@ func (api deliveryHandler) detail(c *gin.Context) {
 }
 
 // @Summary Play a reviewed artifact
-// @ID studioReadRender
+// @Security SessionCookie
 // @Tags studio
 // @Produce video/mp4
 // @Param workspaceId path string true "Identifier"
@@ -220,6 +237,9 @@ func (api deliveryHandler) detail(c *gin.Context) {
 // @Param renderId path string true "Identifier"
 // @Success 200 {file} file
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioReadRender
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/works/{workId}/renders/{renderId}/media [get]
 func (api deliveryHandler) studioMedia(c *gin.Context) {
 	ref, err := api.d.StudioArtifact(c.Request.Context(), workspaceActor(c), c.Param("ipId"), c.Param("workId"), c.Param("renderId"))
@@ -227,13 +247,15 @@ func (api deliveryHandler) studioMedia(c *gin.Context) {
 }
 
 // @Summary Stream the current permitted release
-// @ID readPublishedMedia
 // @Tags works
 // @Produce video/mp4
 // @Param workId path string true "Identifier"
 // @Param releaseId path string true "Identifier"
 // @Success 200 {file} file
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID readPublishedMedia
 // @Router /api/works/{workId}/versions/{releaseId}/media [get]
 func (api deliveryHandler) publicMedia(c *gin.Context) {
 	ref, err := api.d.PublicArtifact(c.Request.Context(), c.Param("workId"), c.Param("releaseId"))

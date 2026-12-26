@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -134,20 +135,20 @@ func RequirePrincipal(c *gin.Context) (*Principal, bool) {
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrAccountSuspended):
-			c.JSON(http.StatusForbidden, gin.H{"error": "account_suspended", "message": "Account has been suspended"})
+			httpapi.Fail(c, http.StatusForbidden, "account_suspended", "Account has been suspended")
 		case errors.Is(err, ErrAuthUnavailable):
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "auth_unavailable", "message": "Authentication service temporarily unavailable"})
+			httpapi.Fail(c, http.StatusServiceUnavailable, "auth_unavailable", "Authentication service temporarily unavailable")
 		default:
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized", "message": "Authentication required"})
+			httpapi.Fail(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
 		}
 		return nil, false
 	}
 	if p == nil || p.UserID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized", "message": "Authentication required"})
+		httpapi.Fail(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
 		return nil, false
 	}
 	if !p.IsActive() {
-		c.JSON(http.StatusForbidden, gin.H{"error": "account_suspended", "message": "Account has been suspended"})
+		httpapi.Fail(c, http.StatusForbidden, "account_suspended", "Account has been suspended")
 		return nil, false
 	}
 	return p, true

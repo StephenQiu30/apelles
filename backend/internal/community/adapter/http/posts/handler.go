@@ -12,6 +12,7 @@ import (
 	authhttp "github.com/StephenQiu30/apelles/backend/internal/community/adapter/http/auth"
 	postsapp "github.com/StephenQiu30/apelles/backend/internal/community/application/posts"
 	postsdomain "github.com/StephenQiu30/apelles/backend/internal/community/domain/posts"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -49,17 +50,17 @@ func (h *Handler) checkCourseAccess(ctx context.Context, courseID, userID string
 }
 
 // CreatePost creates a new discussion post.
-// @ID communityCreatePost
 // @Summary Create discussion post
+// @Security SessionCookie
 // @Tags Community
 // @Accept json
 // @Produce json
 // @Param request body CreatePostRequest true "Post payload"
 // @Success 201 {object} PostResponse
-// @Failure 400 {object} authhttp.ErrorResponse
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
-// @Failure 503 {object} authhttp.ErrorResponse
+// @Failure 400,401,403,503 {object} authhttp.ErrorResponse
+// @Failure 413,500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityCreatePost
 // @Router /api/community/posts [post]
 func (h *Handler) CreatePost(c *gin.Context) {
 	actor, ok := authhttp.RequireVerified(c, h.resolver)
@@ -68,8 +69,7 @@ func (h *Handler) CreatePost(c *gin.Context) {
 	}
 
 	var req CreatePostRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_request", Message: err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -78,23 +78,23 @@ func (h *Handler) CreatePost(c *gin.Context) {
 		scope = postsdomain.ScopeGlobal
 	}
 	if scope != postsdomain.ScopeGlobal && scope != postsdomain.ScopeCourse && scope != postsdomain.ScopeWork {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_scope", Message: postsdomain.ErrInvalidScope.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_scope", postsdomain.ErrInvalidScope.Error())
 		return
 	}
 
 	courseID := strings.TrimSpace(req.CourseID)
 	if scope == postsdomain.ScopeCourse {
 		if courseID == "" {
-			c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "course_id_required", Message: postsdomain.ErrCourseIDRequired.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "course_id_required", postsdomain.ErrCourseIDRequired.Error())
 			return
 		}
 		allowed, err := h.checkCourseAccess(c.Request.Context(), courseID, actor.UserID)
 		if err != nil {
-			c.JSON(http.StatusServiceUnavailable, authhttp.ErrorResponse{Error: "course_access_unavailable", Message: "course access check unavailable"})
+			httpapi.Fail(c, http.StatusServiceUnavailable, "course_access_unavailable", "course access check unavailable")
 			return
 		}
 		if !allowed {
-			c.JSON(http.StatusForbidden, authhttp.ErrorResponse{Error: "course_access_denied", Message: "current course access is required to post in course discussions"})
+			httpapi.Fail(c, http.StatusForbidden, "course_access_denied", "current course access is required to post in course discussions")
 			return
 		}
 	}
@@ -127,25 +127,26 @@ func (h *Handler) CreatePost(c *gin.Context) {
 }
 
 // GetPost retrieves post details with strict guest/course visibility boundaries and ordered comments.
-// @ID communityGetPost
 // @Summary Get post details
 // @Tags Community
 // @Produce json
 // @Param id path string true "Post ID"
 // @Success 200 {object} PostDetailResponse
-// @Failure 403 {object} authhttp.ErrorResponse
-// @Failure 404 {object} authhttp.ErrorResponse
+// @Failure 403,404 {object} authhttp.ErrorResponse
 // @Failure 410 {object} PostUnavailableResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityGetPost
 // @Router /api/community/posts/{id} [get]
 func (h *Handler) GetPost(c *gin.Context) {
 	postID := c.Param("id")
 	post, err := h.store.GetPost(c.Request.Context(), postID)
 	if err != nil {
 		if errors.Is(err, postsdomain.ErrPostNotFound) {
-			c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "post_not_found", Message: "post not found"})
+			httpapi.Fail(c, http.StatusNotFound, "post_not_found", "post not found")
 			return
 		}
-		c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "internal_error", Message: "failed to load post"})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "failed to load post")
 		return
 	}
 
@@ -182,7 +183,7 @@ func (h *Handler) GetPost(c *gin.Context) {
 
 	if post.Status == postsdomain.StatusDraft {
 		if actor == nil || actor.UserID != post.AuthorID {
-			c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "post_not_found", Message: "post not found"})
+			httpapi.Fail(c, http.StatusNotFound, "post_not_found", "post not found")
 			return
 		}
 		c.JSON(http.StatusOK, PostDetailResponse{
@@ -222,7 +223,7 @@ func (h *Handler) GetPost(c *gin.Context) {
 		body = post.Body
 		comments, err := h.store.ListComments(c.Request.Context(), post.ID)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "internal_error", Message: "failed to load comments"})
+			httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "failed to load comments")
 			return
 		}
 		commentResp = make([]CommentResponse, 0, len(comments))
@@ -252,20 +253,18 @@ func (h *Handler) GetPost(c *gin.Context) {
 }
 
 // UpdatePost updates an author's post with optimistic locking.
-// @ID communityUpdatePost
 // @Summary Update post content
+// @Security SessionCookie
 // @Tags Community
 // @Accept json
 // @Produce json
 // @Param id path string true "Post ID"
 // @Param request body UpdatePostRequest true "Update payload"
 // @Success 200 {object} PostResponse
-// @Failure 400 {object} authhttp.ErrorResponse
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
-// @Failure 404 {object} authhttp.ErrorResponse
-// @Failure 409 {object} authhttp.ErrorResponse
-// @Failure 410 {object} authhttp.ErrorResponse
+// @Failure 400,401,403,404,409,410 {object} authhttp.ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityUpdatePost
 // @Router /api/community/posts/{id} [patch]
 func (h *Handler) UpdatePost(c *gin.Context) {
 	actor, ok := authhttp.RequireVerified(c, h.resolver)
@@ -275,8 +274,7 @@ func (h *Handler) UpdatePost(c *gin.Context) {
 
 	postID := c.Param("id")
 	var req UpdatePostRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_request", Message: err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -288,11 +286,11 @@ func (h *Handler) UpdatePost(c *gin.Context) {
 	if existing.Scope == postsdomain.ScopeCourse {
 		allowed, err := h.checkCourseAccess(c.Request.Context(), existing.CourseID, actor.UserID)
 		if err != nil {
-			c.JSON(http.StatusServiceUnavailable, authhttp.ErrorResponse{Error: "course_access_unavailable", Message: "course access check unavailable"})
+			httpapi.Fail(c, http.StatusServiceUnavailable, "course_access_unavailable", "course access check unavailable")
 			return
 		}
 		if !allowed {
-			c.JSON(http.StatusForbidden, authhttp.ErrorResponse{Error: "course_access_denied", Message: "current course access is required"})
+			httpapi.Fail(c, http.StatusForbidden, "course_access_denied", "current course access is required")
 			return
 		}
 	}
@@ -316,16 +314,16 @@ func (h *Handler) UpdatePost(c *gin.Context) {
 }
 
 // DeletePost logically deletes the author's post.
-// @ID communityDeletePost
 // @Summary Delete post
+// @Security SessionCookie
 // @Tags Community
 // @Produce json
 // @Param id path string true "Post ID"
 // @Success 204
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
-// @Failure 404 {object} authhttp.ErrorResponse
-// @Failure 410 {object} authhttp.ErrorResponse
+// @Failure 401,403,404,410 {object} authhttp.ErrorResponse
+// @Failure 500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityDeletePost
 // @Router /api/community/posts/{id} [delete]
 func (h *Handler) DeletePost(c *gin.Context) {
 	actor, ok := authhttp.RequireVerified(c, h.resolver)
@@ -343,7 +341,6 @@ func (h *Handler) DeletePost(c *gin.Context) {
 }
 
 // ListPosts lists published posts in reverse chronological order without exposing protected body.
-// @ID communityListPosts
 // @Summary List community posts
 // @Tags Community
 // @Produce json
@@ -354,9 +351,10 @@ func (h *Handler) DeletePost(c *gin.Context) {
 // @Param page query int false "Page number (default 1)"
 // @Param pageSize query int false "Page size (default 20, max 100)"
 // @Success 200 {object} PostListResponse
-// @Failure 400 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
-// @Failure 503 {object} authhttp.ErrorResponse
+// @Failure 400,403,503 {object} authhttp.ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityListPosts
 // @Router /api/community/posts [get]
 func (h *Handler) ListPosts(c *gin.Context) {
 	scopeStr := strings.TrimSpace(c.Query("scope"))
@@ -365,14 +363,14 @@ func (h *Handler) ListPosts(c *gin.Context) {
 		scope = postsdomain.PostScope(scopeStr)
 	}
 	if scope != postsdomain.ScopeGlobal && scope != postsdomain.ScopeCourse && scope != postsdomain.ScopeWork {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_scope", Message: postsdomain.ErrInvalidScope.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_scope", postsdomain.ErrInvalidScope.Error())
 		return
 	}
 
 	courseID := strings.TrimSpace(c.Query("courseId"))
 	if scope == postsdomain.ScopeCourse {
 		if courseID == "" {
-			c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "course_id_required", Message: postsdomain.ErrCourseIDRequired.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "course_id_required", postsdomain.ErrCourseIDRequired.Error())
 			return
 		}
 		actor, err := authhttp.ResolveActor(c, h.resolver)
@@ -381,16 +379,16 @@ func (h *Handler) ListPosts(c *gin.Context) {
 				authhttp.WriteAuthError(c, err)
 				return
 			}
-			c.JSON(http.StatusForbidden, authhttp.ErrorResponse{Error: "course_access_denied", Message: "course discussion access requires authentication and course entitlement"})
+			httpapi.Fail(c, http.StatusForbidden, "course_access_denied", "course discussion access requires authentication and course entitlement")
 			return
 		}
 		allowed, err := h.checkCourseAccess(c.Request.Context(), courseID, actor.UserID)
 		if err != nil {
-			c.JSON(http.StatusServiceUnavailable, authhttp.ErrorResponse{Error: "course_access_unavailable", Message: "course access check unavailable"})
+			httpapi.Fail(c, http.StatusServiceUnavailable, "course_access_unavailable", "course access check unavailable")
 			return
 		}
 		if !allowed {
-			c.JSON(http.StatusForbidden, authhttp.ErrorResponse{Error: "course_access_denied", Message: "current course access is required to view course discussions"})
+			httpapi.Fail(c, http.StatusForbidden, "course_access_denied", "current course access is required to view course discussions")
 			return
 		}
 	}
@@ -398,7 +396,7 @@ func (h *Handler) ListPosts(c *gin.Context) {
 	topic := strings.TrimSpace(c.Query("topic"))
 	if topic != "" {
 		if _, err := postsapp.NormalizeTopic(topic); err != nil {
-			c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_topic", Message: err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, "invalid_topic", "Invalid topic")
 			return
 		}
 	}
@@ -432,35 +430,36 @@ func (h *Handler) ListPosts(c *gin.Context) {
 }
 
 // ListTopics lists community topics along with published global post counts.
-// @ID communityListTopics
 // @Summary List community topics
 // @Tags Community
 // @Produce json
 // @Success 200 {object} TopicListResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityListTopics
 // @Router /api/community/topics [get]
 func (h *Handler) ListTopics(c *gin.Context) {
 	topics, err := h.store.ListTopics(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "internal_error", Message: "failed to load topics"})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "failed to load topics")
 		return
 	}
 	c.JSON(http.StatusOK, TopicListResponse{Items: topics})
 }
 
 // CreateComment posts a top-level comment or single-level reply under a discussion thread.
-// @ID communityCreateComment
 // @Summary Add comment or reply to post
+// @Security SessionCookie
 // @Tags Community
 // @Accept json
 // @Produce json
 // @Param id path string true "Post ID"
 // @Param request body CreateCommentRequest true "Comment payload"
 // @Success 201 {object} CommentResponse
-// @Failure 400 {object} authhttp.ErrorResponse
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
-// @Failure 404 {object} authhttp.ErrorResponse
-// @Failure 503 {object} authhttp.ErrorResponse
+// @Failure 400,401,403,404,503 {object} authhttp.ErrorResponse
+// @Failure 413,500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityCreateComment
 // @Router /api/community/posts/{id}/comments [post]
 func (h *Handler) CreateComment(c *gin.Context) {
 	actor, ok := authhttp.RequireVerified(c, h.resolver)
@@ -470,8 +469,7 @@ func (h *Handler) CreateComment(c *gin.Context) {
 
 	postID := c.Param("id")
 	var req CreateCommentRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_request", Message: err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -481,17 +479,17 @@ func (h *Handler) CreateComment(c *gin.Context) {
 		return
 	}
 	if post.Status != postsdomain.StatusPublished {
-		c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "post_unavailable", Message: postsdomain.ErrParentPostHidden.Error()})
+		httpapi.Fail(c, http.StatusNotFound, "post_unavailable", postsdomain.ErrParentPostHidden.Error())
 		return
 	}
 	if post.Scope == postsdomain.ScopeCourse {
 		allowed, err := h.checkCourseAccess(c.Request.Context(), post.CourseID, actor.UserID)
 		if err != nil {
-			c.JSON(http.StatusServiceUnavailable, authhttp.ErrorResponse{Error: "course_access_unavailable", Message: "course access check unavailable"})
+			httpapi.Fail(c, http.StatusServiceUnavailable, "course_access_unavailable", "course access check unavailable")
 			return
 		}
 		if !allowed {
-			c.JSON(http.StatusForbidden, authhttp.ErrorResponse{Error: "course_access_denied", Message: "current course access is required to comment on course discussions"})
+			httpapi.Fail(c, http.StatusForbidden, "course_access_denied", "current course access is required to comment on course discussions")
 			return
 		}
 	}
@@ -522,19 +520,18 @@ func (h *Handler) CreateComment(c *gin.Context) {
 }
 
 // UpdateComment updates an author's comment using optimistic locking.
-// @ID communityUpdateComment
 // @Summary Update comment content
+// @Security SessionCookie
 // @Tags Community
 // @Accept json
 // @Produce json
 // @Param id path string true "Comment ID"
 // @Param request body UpdateCommentRequest true "Comment update payload"
 // @Success 200 {object} CommentResponse
-// @Failure 400 {object} authhttp.ErrorResponse
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
-// @Failure 404 {object} authhttp.ErrorResponse
-// @Failure 409 {object} authhttp.ErrorResponse
+// @Failure 400,401,403,404,409 {object} authhttp.ErrorResponse
+// @Failure 413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityUpdateComment
 // @Router /api/community/comments/{id} [patch]
 func (h *Handler) UpdateComment(c *gin.Context) {
 	actor, ok := authhttp.RequireVerified(c, h.resolver)
@@ -544,8 +541,7 @@ func (h *Handler) UpdateComment(c *gin.Context) {
 
 	commentID := c.Param("id")
 	var req UpdateCommentRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_request", Message: err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -556,17 +552,17 @@ func (h *Handler) UpdateComment(c *gin.Context) {
 	}
 	post, err := h.store.GetPost(c.Request.Context(), existing.PostID)
 	if err != nil || post.Status != postsdomain.StatusPublished {
-		c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "post_unavailable", Message: postsdomain.ErrParentPostHidden.Error()})
+		httpapi.Fail(c, http.StatusNotFound, "post_unavailable", postsdomain.ErrParentPostHidden.Error())
 		return
 	}
 	if post.Scope == postsdomain.ScopeCourse {
 		allowed, err := h.checkCourseAccess(c.Request.Context(), post.CourseID, actor.UserID)
 		if err != nil {
-			c.JSON(http.StatusServiceUnavailable, authhttp.ErrorResponse{Error: "course_access_unavailable", Message: "course access check unavailable"})
+			httpapi.Fail(c, http.StatusServiceUnavailable, "course_access_unavailable", "course access check unavailable")
 			return
 		}
 		if !allowed {
-			c.JSON(http.StatusForbidden, authhttp.ErrorResponse{Error: "course_access_denied", Message: "current course access is required"})
+			httpapi.Fail(c, http.StatusForbidden, "course_access_denied", "current course access is required")
 			return
 		}
 	}
@@ -586,15 +582,16 @@ func (h *Handler) UpdateComment(c *gin.Context) {
 }
 
 // DeleteComment logically deletes the author's comment.
-// @ID communityDeleteComment
 // @Summary Delete comment
+// @Security SessionCookie
 // @Tags Community
 // @Produce json
 // @Param id path string true "Comment ID"
 // @Success 204
-// @Failure 401 {object} authhttp.ErrorResponse
-// @Failure 403 {object} authhttp.ErrorResponse
-// @Failure 404 {object} authhttp.ErrorResponse
+// @Failure 401,403,404 {object} authhttp.ErrorResponse
+// @Failure 500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID communityDeleteComment
 // @Router /api/community/comments/{id} [delete]
 func (h *Handler) DeleteComment(c *gin.Context) {
 	actor, ok := authhttp.RequireVerified(c, h.resolver)
@@ -630,17 +627,17 @@ func parsePagination(c *gin.Context) (int, int) {
 func writePostError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, postsdomain.ErrPermissionDenied):
-		c.JSON(http.StatusForbidden, authhttp.ErrorResponse{Error: "forbidden", Message: err.Error()})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "Permission denied")
 	case errors.Is(err, postsdomain.ErrVersionConflict):
-		c.JSON(http.StatusConflict, authhttp.ErrorResponse{Error: "version_conflict", Message: err.Error()})
+		httpapi.Fail(c, http.StatusConflict, "version_conflict", "The resource has changed")
 	case errors.Is(err, postsdomain.ErrPostDeleted):
-		c.JSON(http.StatusGone, authhttp.ErrorResponse{Error: "post_deleted", Message: "作者已删除"})
+		httpapi.Fail(c, http.StatusGone, "post_deleted", "作者已删除")
 	case errors.Is(err, postsdomain.ErrPostHidden):
-		c.JSON(http.StatusGone, authhttp.ErrorResponse{Error: "post_hidden", Message: "内容已隐藏"})
+		httpapi.Fail(c, http.StatusGone, "post_hidden", "内容已隐藏")
 	case errors.Is(err, postsdomain.ErrPostNotFound), errors.Is(err, postsdomain.ErrCommentNotFound), errors.Is(err, postsdomain.ErrParentPostHidden):
-		c.JSON(http.StatusNotFound, authhttp.ErrorResponse{Error: "not_found", Message: err.Error()})
+		httpapi.Fail(c, http.StatusNotFound, "not_found", "Resource not found")
 	case errors.Is(err, postsdomain.ErrPublicSummaryRequired):
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "public_summary_required", Message: err.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "public_summary_required", "Public summary is required")
 	case errors.Is(err, postsdomain.ErrDeepReplyNotAllowed),
 		errors.Is(err, postsdomain.ErrInvalidParentPost),
 		errors.Is(err, postsdomain.ErrInvalidScope),
@@ -648,9 +645,9 @@ func writePostError(c *gin.Context, err error) {
 		errors.Is(err, postsdomain.ErrInvalidStatus),
 		errors.Is(err, postsdomain.ErrCourseIDRequired),
 		errors.Is(err, postsdomain.ErrEmptyContent):
-		c.JSON(http.StatusBadRequest, authhttp.ErrorResponse{Error: "invalid_request", Message: err.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_request", "Invalid request body")
 	default:
-		c.JSON(http.StatusInternalServerError, authhttp.ErrorResponse{Error: "internal_error", Message: err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 	}
 }
 

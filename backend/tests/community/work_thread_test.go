@@ -12,6 +12,7 @@ import (
 
 	"github.com/StephenQiu30/apelles/backend/internal/app"
 	"github.com/StephenQiu30/apelles/backend/internal/identity"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -47,7 +48,11 @@ func TestWorkThread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	db, err := postgres.FromPool(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, sql, args...); err != nil {
@@ -59,7 +64,7 @@ func TestWorkThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	exec(string(ddl))
-	ids := identity.New(pool, identity.Config{})
+	ids := identity.New(pool, db.GORM, identity.Config{})
 	router := app.New(pool, ids, app.Options{})
 	call := func(method, path, cookie string, body any, want int) *httptest.ResponseRecorder {
 		t.Helper()

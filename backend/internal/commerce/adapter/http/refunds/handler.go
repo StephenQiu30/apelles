@@ -2,7 +2,6 @@ package refunds
 
 import (
 	"errors"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	refundsapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/refunds"
 	ordersdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/orders"
 	refundsdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/refunds"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -34,20 +34,18 @@ func NewHandler(store refundsapp.Store, orderStore ordersapp.Store, resolver aut
 }
 
 // ApplyRefund submits a 7x24h or out-of-window exception refund request for a paid order.
-// @ID commerceApplyRefund
 // @Summary Apply for order refund
 // @Description Allows full refund within 7x24h of actual course availability, or out-of-window exception manual review.
+// @Security SessionCookie
 // @Tags Commerce
 // @Accept json
 // @Produce json
 // @Param id path string true "Order ID"
 // @Param request body ApplyRefundRequest true "Refund application payload"
 // @Success 201 {object} RefundResponse
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 503 {object} map[string]string
+// @Failure 400,401,403,404,413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID commerceApplyRefund
 // @Router /api/commerce/orders/{id}/refunds [post]
 func (h *Handler) ApplyRefund(c *gin.Context) {
 	principal, ok := authhttp.ResolvePrincipal(c, h.resolver)
@@ -57,8 +55,7 @@ func (h *Handler) ApplyRefund(c *gin.Context) {
 
 	orderID := c.Param("id")
 	var req ApplyRefundRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -66,15 +63,19 @@ func (h *Handler) ApplyRefund(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, ordersdomain.ErrOrderNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, ordersdomain.ErrOrderNotFound.Error(), "")
 		case errors.Is(err, refundsdomain.ErrPermissionDenied):
-			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusForbidden, refundsdomain.ErrPermissionDenied.Error(), "")
 		case errors.Is(err, refundsdomain.ErrDeliveryEvidenceUnavailable):
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
-		case errors.Is(err, refundsdomain.ErrRefundWindowExpired), errors.Is(err, refundsdomain.ErrOrderNotEligible), errors.Is(err, refundsdomain.ErrInvalidExceptionType):
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusServiceUnavailable, refundsdomain.ErrDeliveryEvidenceUnavailable.Error(), "")
+		case errors.Is(err, refundsdomain.ErrRefundWindowExpired):
+			httpapi.Fail(c, http.StatusBadRequest, refundsdomain.ErrRefundWindowExpired.Error(), "")
+		case errors.Is(err, refundsdomain.ErrOrderNotEligible):
+			httpapi.Fail(c, http.StatusBadRequest, refundsdomain.ErrOrderNotEligible.Error(), "")
+		case errors.Is(err, refundsdomain.ErrInvalidExceptionType):
+			httpapi.Fail(c, http.StatusBadRequest, refundsdomain.ErrInvalidExceptionType.Error(), "")
 		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		}
 		return
 	}
@@ -83,15 +84,15 @@ func (h *Handler) ApplyRefund(c *gin.Context) {
 }
 
 // ListOrderRefunds lists refund applications for a specific order owned by the user or viewed by admin.
-// @ID commerceListOrderRefunds
 // @Summary List refund applications for an order
+// @Security SessionCookie
 // @Tags Commerce
 // @Produce json
 // @Param id path string true "Order ID"
 // @Success 200 {array} RefundResponse
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
+// @Failure 401,403,404,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID commerceListOrderRefunds
 // @Router /api/commerce/orders/{id}/refunds [get]
 func (h *Handler) ListOrderRefunds(c *gin.Context) {
 	principal, ok := authhttp.ResolvePrincipal(c, h.resolver)
@@ -103,21 +104,21 @@ func (h *Handler) ListOrderRefunds(c *gin.Context) {
 	order, err := h.orderStore.GetOrder(c.Request.Context(), orderID)
 	if err != nil {
 		if errors.Is(err, ordersdomain.ErrOrderNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, ordersdomain.ErrOrderNotFound.Error(), "")
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		return
 	}
 
 	if order.UserID != principal.UserID && !principal.IsAdmin() {
-		c.JSON(http.StatusForbidden, gin.H{"error": refundsdomain.ErrPermissionDenied.Error()})
+		httpapi.Fail(c, http.StatusForbidden, refundsdomain.ErrPermissionDenied.Error(), "")
 		return
 	}
 
 	items, err := h.store.ListRefundsByOrder(c.Request.Context(), orderID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		return
 	}
 
@@ -129,15 +130,15 @@ func (h *Handler) ListOrderRefunds(c *gin.Context) {
 }
 
 // GetRefund returns the status and progress of a refund application (owner or admin only).
-// @ID commerceGetRefund
 // @Summary Get refund application details
+// @Security SessionCookie
 // @Tags Commerce
 // @Produce json
 // @Param id path string true "Refund ID"
 // @Success 200 {object} RefundResponse
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
+// @Failure 401,403,404,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID commerceGetRefund
 // @Router /api/commerce/refunds/{id} [get]
 func (h *Handler) GetRefund(c *gin.Context) {
 	principal, ok := authhttp.ResolvePrincipal(c, h.resolver)
@@ -149,15 +150,15 @@ func (h *Handler) GetRefund(c *gin.Context) {
 	app, err := h.store.GetRefund(c.Request.Context(), refID)
 	if err != nil {
 		if errors.Is(err, refundsdomain.ErrRefundNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, refundsdomain.ErrRefundNotFound.Error(), "")
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		return
 	}
 
 	if app.UserID != principal.UserID && !principal.IsAdmin() {
-		c.JSON(http.StatusForbidden, gin.H{"error": refundsdomain.ErrPermissionDenied.Error()})
+		httpapi.Fail(c, http.StatusForbidden, refundsdomain.ErrPermissionDenied.Error(), "")
 		return
 	}
 
@@ -165,19 +166,17 @@ func (h *Handler) GetRefund(c *gin.Context) {
 }
 
 // CancelRefund allows the applicant to withdraw a pending_review refund application.
-// @ID commerceCancelRefund
 // @Summary Withdraw pending refund application
+// @Security SessionCookie
 // @Tags Commerce
 // @Accept json
 // @Produce json
 // @Param id path string true "Refund ID"
 // @Param request body CancelRefundRequest false "Optional optimistic version"
 // @Success 200 {object} RefundResponse
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 409 {object} map[string]string
+// @Failure 400,401,403,404,409,413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID commerceCancelRefund
 // @Router /api/commerce/refunds/{id}/cancel [post]
 func (h *Handler) CancelRefund(c *gin.Context) {
 	principal, ok := authhttp.ResolvePrincipal(c, h.resolver)
@@ -186,8 +185,7 @@ func (h *Handler) CancelRefund(c *gin.Context) {
 	}
 
 	var req CancelRefundRequest
-	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !httpapi.BindOptionalJSON(c, &req) {
 		return
 	}
 
@@ -196,13 +194,15 @@ func (h *Handler) CancelRefund(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, refundsdomain.ErrRefundNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, refundsdomain.ErrRefundNotFound.Error(), "")
 		case errors.Is(err, refundsdomain.ErrPermissionDenied):
-			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
-		case errors.Is(err, refundsdomain.ErrRefundNotPending), errors.Is(err, refundsdomain.ErrVersionConflict):
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusForbidden, refundsdomain.ErrPermissionDenied.Error(), "")
+		case errors.Is(err, refundsdomain.ErrRefundNotPending):
+			httpapi.Fail(c, http.StatusConflict, refundsdomain.ErrRefundNotPending.Error(), "")
+		case errors.Is(err, refundsdomain.ErrVersionConflict):
+			httpapi.Fail(c, http.StatusConflict, refundsdomain.ErrVersionConflict.Error(), "")
 		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		}
 		return
 	}
@@ -211,20 +211,18 @@ func (h *Handler) CancelRefund(c *gin.Context) {
 }
 
 // ReviewRefund executes admin approval or rejection of a pending_review refund.
-// @ID commerceReviewRefund
 // @Summary Review refund application (Admin)
 // @Description Approving moves refund to approved/submitting while keeping entitlement active until channel confirmation succeeds.
+// @Security SessionCookie
 // @Tags Commerce
 // @Accept json
 // @Produce json
 // @Param id path string true "Refund ID"
 // @Param request body ReviewRefundRequest true "Review decision"
 // @Success 200 {object} RefundResponse
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 409 {object} map[string]string
+// @Failure 400,401,403,404,409,413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID commerceReviewRefund
 // @Router /api/commerce/refunds/{id}/review [post]
 func (h *Handler) ReviewRefund(c *gin.Context) {
 	principal, ok := authhttp.ResolvePrincipal(c, h.resolver)
@@ -232,19 +230,18 @@ func (h *Handler) ReviewRefund(c *gin.Context) {
 		return
 	}
 	if !principal.IsAdmin() {
-		c.JSON(http.StatusForbidden, gin.H{"error": refundsdomain.ErrPermissionDenied.Error()})
+		httpapi.Fail(c, http.StatusForbidden, refundsdomain.ErrPermissionDenied.Error(), "")
 		return
 	}
 
 	refID := c.Param("id")
 	var req ReviewRefundRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
 	if req.Decision != "approved" && req.Decision != "rejected" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": refundsdomain.ErrInvalidReviewDecision.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, refundsdomain.ErrInvalidReviewDecision.Error(), "")
 		return
 	}
 
@@ -252,13 +249,15 @@ func (h *Handler) ReviewRefund(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, refundsdomain.ErrRefundNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		case errors.Is(err, refundsdomain.ErrVersionConflict), errors.Is(err, refundsdomain.ErrRefundNotPending):
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, refundsdomain.ErrRefundNotFound.Error(), "")
+		case errors.Is(err, refundsdomain.ErrVersionConflict):
+			httpapi.Fail(c, http.StatusConflict, refundsdomain.ErrVersionConflict.Error(), "")
+		case errors.Is(err, refundsdomain.ErrRefundNotPending):
+			httpapi.Fail(c, http.StatusConflict, refundsdomain.ErrRefundNotPending.Error(), "")
 		case errors.Is(err, refundsdomain.ErrInvalidReviewDecision):
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, refundsdomain.ErrInvalidReviewDecision.Error(), "")
 		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		}
 		return
 	}
@@ -267,7 +266,6 @@ func (h *Handler) ReviewRefund(c *gin.Context) {
 }
 
 // ConfirmChannelRefund confirms the payment channel execution result of an approved refund.
-// @ID commerceConfirmRefundChannel
 // @Summary Confirm refund channel execution result (Channel callback or Admin)
 // @Description Updates channelState (success/failed/unknown). Only on success is the order entitlement revoked and order marked refunded.
 // @Tags Commerce
@@ -277,17 +275,14 @@ func (h *Handler) ReviewRefund(c *gin.Context) {
 // @Param X-Webhook-Signature header string false "Optional HMAC-SHA256 hex signature"
 // @Param request body ChannelConfirmRefundRequest true "Channel refund result"
 // @Success 200 {object} RefundResponse
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 409 {object} map[string]string
+// @Failure 400,401,403,404,409,413,500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID commerceConfirmRefundChannel
 // @Router /api/commerce/refunds/{id}/channel-confirm [post]
 func (h *Handler) ConfirmChannelRefund(c *gin.Context) {
 	refID := c.Param("id")
 	var req ChannelConfirmRefundRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -302,14 +297,14 @@ func (h *Handler) ConfirmChannelRefund(c *gin.Context) {
 			return
 		}
 		if !principal.IsAdmin() {
-			c.JSON(http.StatusForbidden, gin.H{"error": refundsdomain.ErrPermissionDenied.Error()})
+			httpapi.Fail(c, http.StatusForbidden, refundsdomain.ErrPermissionDenied.Error(), "")
 			return
 		}
 	}
 
 	status := refundsdomain.ChannelState(strings.TrimSpace(req.Status))
 	if status != refundsdomain.ChannelSuccess && status != refundsdomain.ChannelFailed && status != refundsdomain.ChannelUnknown {
-		c.JSON(http.StatusBadRequest, gin.H{"error": refundsdomain.ErrInvalidChannelState.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, refundsdomain.ErrInvalidChannelState.Error(), "")
 		return
 	}
 
@@ -317,13 +312,17 @@ func (h *Handler) ConfirmChannelRefund(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, refundsdomain.ErrRefundNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		case errors.Is(err, refundsdomain.ErrRefundNotApproved), errors.Is(err, refundsdomain.ErrRefundTerminalState), errors.Is(err, refundsdomain.ErrVersionConflict):
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, refundsdomain.ErrRefundNotFound.Error(), "")
+		case errors.Is(err, refundsdomain.ErrRefundNotApproved):
+			httpapi.Fail(c, http.StatusConflict, refundsdomain.ErrRefundNotApproved.Error(), "")
+		case errors.Is(err, refundsdomain.ErrRefundTerminalState):
+			httpapi.Fail(c, http.StatusConflict, refundsdomain.ErrRefundTerminalState.Error(), "")
+		case errors.Is(err, refundsdomain.ErrVersionConflict):
+			httpapi.Fail(c, http.StatusConflict, refundsdomain.ErrVersionConflict.Error(), "")
 		case errors.Is(err, refundsdomain.ErrInvalidChannelState):
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, refundsdomain.ErrInvalidChannelState.Error(), "")
 		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		}
 		return
 	}
@@ -332,15 +331,16 @@ func (h *Handler) ConfirmChannelRefund(c *gin.Context) {
 }
 
 // ListRefunds returns paginated refund applications for admin review.
-// @ID commerceListRefunds
 // @Summary List refund applications (Admin)
+// @Security SessionCookie
 // @Tags Commerce
 // @Produce json
 // @Param page query int false "Page number"
 // @Param limit query int false "Page size"
 // @Success 200 {object} RefundListResponse
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
+// @Failure 401,403,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID commerceListRefunds
 // @Router /api/commerce/refunds [get]
 func (h *Handler) ListRefunds(c *gin.Context) {
 	principal, ok := authhttp.ResolvePrincipal(c, h.resolver)
@@ -348,7 +348,7 @@ func (h *Handler) ListRefunds(c *gin.Context) {
 		return
 	}
 	if !principal.IsAdmin() {
-		c.JSON(http.StatusForbidden, gin.H{"error": refundsdomain.ErrPermissionDenied.Error()})
+		httpapi.Fail(c, http.StatusForbidden, refundsdomain.ErrPermissionDenied.Error(), "")
 		return
 	}
 
@@ -363,7 +363,7 @@ func (h *Handler) ListRefunds(c *gin.Context) {
 
 	items, total, err := h.store.ListRefunds(c.Request.Context(), page, limit)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		return
 	}
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	authhttp "github.com/StephenQiu30/apelles/backend/internal/learning/adapter/http/auth"
 	progressapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/progress"
 	progressdomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/progress"
@@ -39,44 +40,42 @@ func NewHandler(store progressapp.Store, lessonResolver LessonCourseResolver, ac
 
 func (h *Handler) checkAccess(c *gin.Context, p *authhttp.Principal, courseID string) bool {
 	if h.accessChecker == nil {
-		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden", "message": "Access verification unavailable"})
+		httpapi.Fail(c, http.StatusForbidden, "forbidden", "Access verification unavailable")
 		return false
 	}
 	allowed, reason, err := h.accessChecker(c.Request.Context(), p, courseID)
 	if err != nil {
 		if errors.Is(err, ErrCourseNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "course_not_found", "message": "Course not found"})
+			httpapi.Fail(c, http.StatusNotFound, "course_not_found", "Course not found")
 			return false
 		}
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "entitlement_service_unavailable", "message": "Failed to verify course access"})
+		httpapi.Fail(c, http.StatusServiceUnavailable, "entitlement_service_unavailable", "Failed to verify course access")
 		return false
 	}
 	if !allowed {
 		if reason == "" {
 			reason = "access_denied"
 		}
-		c.JSON(http.StatusForbidden, gin.H{"error": reason, "message": "You do not have access to this course"})
+		httpapi.Fail(c, http.StatusForbidden, reason, "You do not have access to this course")
 		return false
 	}
 	return true
 }
 
 // SaveProgress updates or creates study progress for a lesson.
-// @ID learningSaveProgress
 // @Summary Save learning progress
 // @Description Updates current study timestamp for a lesson with course access verification and strict optimistic version check.
+// @Security SessionCookie
 // @Tags Progress
 // @Accept json
 // @Produce json
 // @Param id path string true "Lesson ID"
 // @Param request body SaveProgressRequest true "Progress update payload"
 // @Success 200 {object} ProgressResponse
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
+// @Failure 400,401,403,404,413,500,503 {object} httpapi.ErrorResponse
 // @Failure 409 {object} map[string]interface{}
-// @Failure 503 {object} map[string]string
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID learningSaveProgress
 // @Router /api/learning/lessons/{id}/progress [put]
 func (h *Handler) SaveProgress(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
@@ -86,15 +85,14 @@ func (h *Handler) SaveProgress(c *gin.Context) {
 
 	lessonID := c.Param("id")
 	var req SaveProgressRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "message": err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
 	if h.lessonResolver != nil {
 		courseID, err := h.lessonResolver(c.Request.Context(), lessonID)
 		if err != nil || courseID != req.CourseID {
-			c.JSON(http.StatusNotFound, gin.H{"error": "lesson_not_found", "message": "Lesson not found in specified course"})
+			httpapi.Fail(c, http.StatusNotFound, "lesson_not_found", "Lesson not found in specified course")
 			return
 		}
 	}
@@ -106,14 +104,14 @@ func (h *Handler) SaveProgress(c *gin.Context) {
 	record, err := h.store.SaveProgress(c.Request.Context(), p.UserID, req.CourseID, lessonID, req.ContentVersion, req.PositionSeconds, req.ExpectedVersion)
 	if err != nil {
 		if errors.Is(err, progressdomain.ErrVersionConflict) {
-			resp := gin.H{"error": "version_conflict", "message": err.Error()}
+			resp := gin.H{"error": "version_conflict", "message": "Progress has changed", "requestId": httpapi.RequestID(c.Request.Context())}
 			if current, getErr := h.store.GetProgress(c.Request.Context(), p.UserID, lessonID); getErr == nil {
 				resp["current"] = progressToResponse(current)
 			}
 			c.JSON(http.StatusConflict, resp)
 			return
 		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_progress", "message": err.Error()})
+		httpapi.Fail(c, http.StatusBadRequest, "invalid_progress", "Invalid progress")
 		return
 	}
 
@@ -121,16 +119,15 @@ func (h *Handler) SaveProgress(c *gin.Context) {
 }
 
 // GetProgress returns the user's latest progress in a lesson.
-// @ID learningGetProgress
 // @Summary Get learning progress for lesson
+// @Security SessionCookie
 // @Tags Progress
 // @Produce json
 // @Param id path string true "Lesson ID"
 // @Success 200 {object} ProgressResponse
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 503 {object} map[string]string
+// @Failure 401,403,404,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID learningGetProgress
 // @Router /api/learning/lessons/{id}/progress [get]
 func (h *Handler) GetProgress(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
@@ -142,7 +139,7 @@ func (h *Handler) GetProgress(c *gin.Context) {
 	if h.lessonResolver != nil {
 		courseID, err := h.lessonResolver(c.Request.Context(), lessonID)
 		if err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "lesson_not_found", "message": "Lesson not found"})
+			httpapi.Fail(c, http.StatusNotFound, "lesson_not_found", "Lesson not found")
 			return
 		}
 		if !h.checkAccess(c, p, courseID) {
@@ -152,7 +149,7 @@ func (h *Handler) GetProgress(c *gin.Context) {
 
 	record, err := h.store.GetProgress(c.Request.Context(), p.UserID, lessonID)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "progress_not_found", "message": err.Error()})
+		httpapi.Fail(c, http.StatusNotFound, "progress_not_found", "Progress not found")
 		return
 	}
 
@@ -160,16 +157,15 @@ func (h *Handler) GetProgress(c *gin.Context) {
 }
 
 // ListCourseProgress returns all user progress records for a course.
-// @ID learningListCourseProgress
 // @Summary List learning progress for all lessons in a course
+// @Security SessionCookie
 // @Tags Progress
 // @Produce json
 // @Param id path string true "Course ID"
 // @Success 200 {array} ProgressResponse
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 503 {object} map[string]string
+// @Failure 401,403,404,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID learningListCourseProgress
 // @Router /api/learning/courses/{id}/progress [get]
 func (h *Handler) ListCourseProgress(c *gin.Context) {
 	p, ok := authhttp.RequirePrincipal(c)
@@ -184,7 +180,7 @@ func (h *Handler) ListCourseProgress(c *gin.Context) {
 
 	list, err := h.store.ListProgressByCourse(c.Request.Context(), p.UserID, courseID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error", "message": err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		return
 	}
 

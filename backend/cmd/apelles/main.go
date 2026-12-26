@@ -28,8 +28,13 @@ import (
 
 // @title apelles API
 // @version 0.1.0
-// @description Modular backend for apelles.
+// @description Modular backend for apelles. Sign in through POST /api/identity/sessions.
+// @description Browser requests use the HttpOnly ai2_session cookie. Each response includes X-Request-ID.
 // @BasePath /
+// @securityDefinitions.apikey SessionCookie
+// @in header
+// @name Cookie
+// @description On the wire: ai2_session=<opaque token>. Browsers send this cookie automatically.
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -63,11 +68,12 @@ func run(ctx context.Context) error {
 	}
 	startupCtx, cancelStartup := context.WithTimeout(ctx, 15*time.Second)
 	defer cancelStartup()
-	pool, err := postgres.Open(startupCtx, cfg.DatabaseURL)
+	db, err := postgres.Open(startupCtx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
+	defer db.Close()
+	pool := db.Pool
 	taskModule, err := agent.NewTasks(pool, taskCfg)
 	if err != nil {
 		return fmt.Errorf("initialize Agent task module: %w", err)
@@ -76,7 +82,7 @@ func run(ctx context.Context) error {
 		defer taskModule.Close()
 	}
 
-	accounts := identity.New(pool, identity.Config{
+	accounts := identity.New(pool, db.GORM, identity.Config{
 		CookieSecure:    cfg.CookieSecure,
 		DevExposeTokens: cfg.DevExposeTokens,
 		AuthLimit:       cfg.RateLimitAuthMax,

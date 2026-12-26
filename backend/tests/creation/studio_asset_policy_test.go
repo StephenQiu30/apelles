@@ -26,12 +26,13 @@ func TestAssetWithdrawal(t *testing.T) {
 		t.Skip("TEST_DATABASE_URL is required for the PostgreSQL integration test")
 	}
 	ctx := t.Context()
-	pool, err := postgres.Open(ctx, dsn)
+	db, err := postgres.Open(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
-	accounts := identity.New(pool, identity.Config{})
+	defer db.Close()
+	pool := db.Pool
+	accounts := identity.New(pool, db.GORM, identity.Config{})
 	policy := creation.New(pool, accounts, nil)
 	router := app.New(pool, accounts, app.Options{})
 	call := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
@@ -197,11 +198,12 @@ func TestAssetWithdrawal(t *testing.T) {
 		t.Fatalf("unexpected audit after conflict: %+v", audit.Items)
 	}
 	t.Run("withdrawal replay", func(t *testing.T) {
-		readerPool, err := postgres.Open(ctx, dsn)
+		readerDB, err := postgres.Open(ctx, dsn)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer readerPool.Close()
+		defer readerDB.Close()
+		readerPool := readerDB.Pool
 		reader := creation.New(readerPool, accounts, nil)
 		read := func(workspaceID string, after int64, limit int) []creation.AssetWithdrawal {
 			t.Helper()

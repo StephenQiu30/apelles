@@ -6,6 +6,7 @@ import (
 
 	app "github.com/StephenQiu30/apelles/backend/internal/agent/application/agent"
 	"github.com/StephenQiu30/apelles/backend/internal/identity"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -24,18 +25,18 @@ func (h QuestionsHandler) RegisterRoutes(router gin.IRouter) {
 func questionError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, app.ErrQuestionInvalid):
-		c.AbortWithStatusJSON(400, Error{"invalid_question"})
+		writeError(c, 400, "invalid_question")
 	case errors.Is(err, app.ErrQuestionConflict):
-		c.AbortWithStatusJSON(409, Error{"request_key_conflict"})
+		writeError(c, 409, "request_key_conflict")
 	case errors.Is(err, app.ErrQuestionMissing):
-		c.AbortWithStatusJSON(404, Error{"question_not_found"})
+		writeError(c, 404, "question_not_found")
 	default:
 		fail(c, err)
 	}
 }
 
 // @Summary 提交当前知识库的问题
-// @ID studioAskKnowledge
+// @Security SessionCookie
 // @Tags studio
 // @Accept json
 // @Produce json
@@ -44,11 +45,14 @@ func questionError(c *gin.Context, err error) {
 // @Param request body app.QuestionRequest true "Question"
 // @Success 202 {object} app.QuestionSummary
 // @Failure 400,401,403,404,409,503 {object} Error
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioAskKnowledge
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/knowledge/questions [post]
 func (h QuestionsHandler) start(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
 	var req app.QuestionRequest
-	if c.ShouldBindJSON(&req) != nil {
+	if httpapi.DecodeJSON(c, &req) != nil {
 		questionError(c, app.ErrQuestionInvalid)
 		return
 	}
@@ -61,7 +65,7 @@ func (h QuestionsHandler) start(c *gin.Context) {
 }
 
 // @Summary 查看自己的知识问答历史
-// @ID studioListQuestions
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace"
@@ -69,6 +73,9 @@ func (h QuestionsHandler) start(c *gin.Context) {
 // @Param workId query string false "Work"
 // @Success 200 {array} app.QuestionSummary
 // @Failure 401,403,503 {object} Error
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioListQuestions
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/knowledge/questions [get]
 func (h QuestionsHandler) list(c *gin.Context) {
 	rows, err := h.Questions.List(c.Request.Context(), scope(c, c.Query("workId")))
@@ -80,7 +87,7 @@ func (h QuestionsHandler) list(c *gin.Context) {
 }
 
 // @Summary 查看复核过的回答、引用和模型尝试
-// @ID studioGetQuestion
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace"
@@ -89,6 +96,9 @@ func (h QuestionsHandler) list(c *gin.Context) {
 // @Param workId query string false "Work"
 // @Success 200 {object} app.QuestionView
 // @Failure 401,403,404,503 {object} Error
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioGetQuestion
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/knowledge/questions/{runId} [get]
 func (h QuestionsHandler) get(c *gin.Context) {
 	row, err := h.Questions.View(c.Request.Context(), scope(c, c.Query("workId")), c.Param("runId"))
@@ -100,7 +110,7 @@ func (h QuestionsHandler) get(c *gin.Context) {
 }
 
 // @Summary 取消正在运行的知识问答
-// @ID studioCancelQuestion
+// @Security SessionCookie
 // @Tags studio
 // @Param workspaceId path string true "Workspace"
 // @Param ipId path string true "IP"
@@ -108,6 +118,9 @@ func (h QuestionsHandler) get(c *gin.Context) {
 // @Param workId query string false "Work"
 // @Success 204
 // @Failure 401,403,404,503 {object} Error
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioCancelQuestion
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/knowledge/questions/{runId}/cancel [post]
 func (h QuestionsHandler) cancel(c *gin.Context) {
 	if err := h.Questions.Cancel(c.Request.Context(), scope(c, c.Query("workId")), c.Param("runId")); err != nil {

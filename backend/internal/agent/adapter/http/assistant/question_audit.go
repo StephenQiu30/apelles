@@ -12,23 +12,25 @@ type QuestionAuditStore interface {
 }
 
 // @Summary 查看最近知识问答的执行阶段和模型回执
-// @ID assistantQuestionAudit
+// @Security SessionCookie
 // @Tags Governance
 // @Produce json
 // @Success 200 {array} app.QuestionAudit
-// @Failure 401,403,503 {object} ErrorResponse
+// @Failure 401,403,500,503 {object} ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID assistantQuestionAudit
 // @Router /api/assistant/governance/knowledge-runs [get]
 func (m *Handler) questionAudit(c *gin.Context) {
 	if _, ok := m.requireAdmin(c); !ok {
 		return
 	}
 	if m.audit == nil {
-		c.JSON(503, ErrorResponse{Code: 503, Message: "运行记录暂不可用"})
+		fail(c, 503, "audit_unavailable", "运行记录暂不可用")
 		return
 	}
 	rows, err := m.audit.Audit(c.Request.Context())
 	if err != nil {
-		c.JSON(503, ErrorResponse{Code: 503, Message: "运行记录暂不可用"})
+		fail(c, 503, "audit_unavailable", "运行记录暂不可用")
 		return
 	}
 	c.Header("Cache-Control", "private, no-store")

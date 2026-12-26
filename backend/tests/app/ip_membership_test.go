@@ -19,18 +19,19 @@ func TestIPMembershipAccess(t *testing.T) {
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_URL is required for the PostgreSQL integration test")
 	}
-	pool, err := postgres.Open(t.Context(), dsn)
+	db, err := postgres.Open(t.Context(), dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	defer db.Close()
+	pool := db.Pool
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
-	accounts := identity.New(pool, identity.Config{})
+	accounts := identity.New(pool, db.GORM, identity.Config{})
 	router := app.New(pool, accounts, app.Options{})
 	call := func(method, path, body string, cookie *http.Cookie, status int) *httptest.ResponseRecorder {
 		t.Helper()

@@ -19,11 +19,9 @@ const (
 
 // Store defines session lifecycle persistence.
 type Store interface {
-	CreateSession(ctx context.Context, userID string, ttl time.Duration) (string, *sessionsdomain.Session, error)
+	CreateSession(ctx context.Context, userID string, accountVersion int, ttl time.Duration) (string, *sessionsdomain.Session, error)
 	GetSession(ctx context.Context, rawToken string) (*sessionsdomain.Session, error)
-	GetUserIDBySession(ctx context.Context, rawToken string) (string, error)
 	RevokeSession(ctx context.Context, rawToken string) error
-	RevokeAllForUser(ctx context.Context, userID string) error
 }
 
 // MemoryStore provides thread-safe in-memory session tracking.
@@ -53,7 +51,7 @@ func GenerateRandomToken(n int) string {
 }
 
 // CreateSession creates a random session token, hashes it for storage, and returns the raw token.
-func (s *MemoryStore) CreateSession(ctx context.Context, userID string, ttl time.Duration) (string, *sessionsdomain.Session, error) {
+func (s *MemoryStore) CreateSession(ctx context.Context, userID string, _ int, ttl time.Duration) (string, *sessionsdomain.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -98,15 +96,6 @@ func (s *MemoryStore) GetSession(ctx context.Context, rawToken string) (*session
 	return &sessCopy, nil
 }
 
-// GetUserIDBySession returns the user ID for a valid session.
-func (s *MemoryStore) GetUserIDBySession(ctx context.Context, rawToken string) (string, error) {
-	sess, err := s.GetSession(ctx, rawToken)
-	if err != nil {
-		return "", err
-	}
-	return sess.UserID, nil
-}
-
 // RevokeSession revokes a single session by raw token.
 func (s *MemoryStore) RevokeSession(ctx context.Context, rawToken string) error {
 	sID := HashToken(rawToken)
@@ -114,7 +103,7 @@ func (s *MemoryStore) RevokeSession(ctx context.Context, rawToken string) error 
 	defer s.mu.Unlock()
 
 	sess, exists := s.sessions[sID]
-	if !exists {
+	if !exists || sess.Revoked {
 		return nil // idempotent
 	}
 	sess.Revoked = true
@@ -128,7 +117,7 @@ func (s *MemoryStore) RevokeAllForUser(ctx context.Context, userID string) error
 	defer s.mu.Unlock()
 
 	for _, sID := range s.byUser[userID] {
-		if sess, exists := s.sessions[sID]; exists {
+		if sess, exists := s.sessions[sID]; exists && !sess.Revoked {
 			sess.Revoked = true
 			sess.Version++
 		}

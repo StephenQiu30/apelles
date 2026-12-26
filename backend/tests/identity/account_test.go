@@ -33,8 +33,8 @@ func setupTestApp() (*accountsapp.MemoryStore, *sessionsapp.MemoryStore, *access
 }
 
 func setupTestAppWithOptions(opts identity.Options) (*accountsapp.MemoryStore, *sessionsapp.MemoryStore, *accessapp.MemoryStore, http.Handler) {
-	accStore := accountsapp.NewMemoryStore()
 	sessStore := sessionsapp.NewMemoryStore()
+	accStore := accountsapp.NewMemoryStore(sessStore)
 	invStore := accessapp.NewMemoryStore()
 	handler := gin.New()
 	identity.NewWithStores(accStore, sessStore, invStore, opts).RegisterRoutes(handler)
@@ -354,7 +354,7 @@ func TestResendEmailVerificationRejectsSuspendedAndHidesToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rawSess, _, err := sessStore.CreateSession(t.Context(), acc.ID, sessionsapp.DefaultSessionTTL)
+	rawSess, _, err := sessStore.CreateSession(t.Context(), acc.ID, acc.Version, sessionsapp.DefaultSessionTTL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,12 +374,20 @@ func TestResendEmailVerificationRejectsSuspendedAndHidesToken(t *testing.T) {
 		t.Fatalf("unexpected resend response: %+v", resendRes)
 	}
 
-	// Suspend account directly while keeping session token intact -> resend must be 403
+	// Suspension revokes the existing token. A still-valid token, e.g. in an
+	// imported session store, must also fail the independent account check.
 	if _, err := accStore.SetAccountStatus(t.Context(), acc.ID, accountsdomain.StatusSuspended, acc.Version); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := sessStore.GetSession(t.Context(), cookie.Value); err == nil {
+		t.Fatal("suspension left the original session active")
+	}
+	residual, _, err := sessStore.CreateSession(t.Context(), acc.ID, acc.Version, sessionsapp.DefaultSessionTTL)
+	if err != nil {
+		t.Fatal(err)
+	}
 	suspReq := httptest.NewRequest(http.MethodPost, "/api/identity/email-verification-requests", nil)
-	suspReq.AddCookie(cookie)
+	suspReq.AddCookie(&http.Cookie{Name: sessionsapp.SessionCookieName, Value: residual})
 	suspResp := httptest.NewRecorder()
 	handler.ServeHTTP(suspResp, suspReq)
 	if suspResp.Code != http.StatusForbidden {
@@ -457,7 +465,7 @@ func TestRateLimitingOnAuthAndMailEndpoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rawSess, _, _ := sessStore.CreateSession(t.Context(), acc.ID, sessionsapp.DefaultSessionTTL)
+	rawSess, _, _ := sessStore.CreateSession(t.Context(), acc.ID, acc.Version, sessionsapp.DefaultSessionTTL)
 	cookie := &http.Cookie{Name: sessionsapp.SessionCookieName, Value: rawSess}
 	for i := range 2 {
 		req := httptest.NewRequest(http.MethodPost, "/api/identity/email-verification-requests", nil)
@@ -693,5 +701,31 @@ func TestLogout(t *testing.T) {
 
 	if meResp.Code != http.StatusUnauthorized {
 		t.Fatalf("me status after logout = %d, want 401", meResp.Code)
+	}
+}
+
+func TestLoginOnlyDisclosesSuspensionAfterCheckingPassword(t *testing.T) {
+	users, _, _, handler := setupTestApp()
+	user, _, err := users.CreateAccount(t.Context(), "suspended@example.org", "valid-credential", "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := users.SetAccountStatus(t.Context(), user.ID, accountsdomain.StatusSuspended, user.Version); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		password string
+		want     int
+	}{
+		{"wrong-credential", http.StatusUnauthorized},
+		{"valid-credential", http.StatusForbidden},
+	} {
+		body, _ := json.Marshal(sessionshttp.LoginRequest{Email: user.Email, Password: tc.password})
+		req := httptest.NewRequest("POST", "/api/identity/sessions", bytes.NewReader(body))
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != tc.want || len(res.Result().Cookies()) != 0 {
+			t.Errorf("unexpected login response %d, want %d and no cookie", res.Code, tc.want)
+		}
 	}
 }

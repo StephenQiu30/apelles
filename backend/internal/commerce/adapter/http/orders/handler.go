@@ -8,6 +8,7 @@ import (
 	authhttp "github.com/StephenQiu30/apelles/backend/internal/commerce/adapter/http/auth"
 	ordersapp "github.com/StephenQiu30/apelles/backend/internal/commerce/application/orders"
 	ordersdomain "github.com/StephenQiu30/apelles/backend/internal/commerce/domain/orders"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -26,18 +27,17 @@ func NewHandler(store ordersapp.Store, resolver authhttp.Resolver) *Handler {
 }
 
 // SetCoursePrice sets or updates the commercial price for a course.
-// @ID commerceSetCoursePrice
 // @Summary Set course purchase price (Admin)
+// @Security SessionCookie
 // @Tags Commerce
 // @Accept json
 // @Produce json
 // @Param id path string true "Course ID"
 // @Param request body SetPriceRequest true "Price details"
 // @Success 200 {object} PriceResponse
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 409 {object} map[string]string
+// @Failure 400,401,403,409,413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID commerceSetCoursePrice
 // @Router /api/commerce/courses/{id}/price [post]
 func (h *Handler) SetCoursePrice(c *gin.Context) {
 	principal, ok := authhttp.ResolvePrincipal(c, h.resolver)
@@ -45,14 +45,13 @@ func (h *Handler) SetCoursePrice(c *gin.Context) {
 		return
 	}
 	if !principal.IsAdmin() {
-		c.JSON(http.StatusForbidden, gin.H{"error": authhttp.ErrForbidden.Error()})
+		httpapi.Fail(c, http.StatusForbidden, authhttp.ErrForbidden.Error(), "")
 		return
 	}
 
 	courseID := c.Param("id")
 	var req SetPriceRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
@@ -60,11 +59,13 @@ func (h *Handler) SetCoursePrice(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, ordersdomain.ErrVersionConflict):
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-		case errors.Is(err, ordersdomain.ErrInvalidAmount), errors.Is(err, ordersdomain.ErrUnsupportedCurrency):
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusConflict, ordersdomain.ErrVersionConflict.Error(), "")
+		case errors.Is(err, ordersdomain.ErrInvalidAmount):
+			httpapi.Fail(c, http.StatusBadRequest, ordersdomain.ErrInvalidAmount.Error(), "")
+		case errors.Is(err, ordersdomain.ErrUnsupportedCurrency):
+			httpapi.Fail(c, http.StatusBadRequest, ordersdomain.ErrUnsupportedCurrency.Error(), "")
 		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		}
 		return
 	}
@@ -79,23 +80,24 @@ func (h *Handler) SetCoursePrice(c *gin.Context) {
 }
 
 // GetCoursePrice gets the current price of a course.
-// @ID commerceGetCoursePrice
 // @Summary Get course price
 // @Tags Commerce
 // @Produce json
 // @Param id path string true "Course ID"
 // @Success 200 {object} PriceResponse
-// @Failure 404 {object} map[string]string
+// @Failure 404,500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID commerceGetCoursePrice
 // @Router /api/commerce/courses/{id}/price [get]
 func (h *Handler) GetCoursePrice(c *gin.Context) {
 	courseID := c.Param("id")
 	price, err := h.store.GetCoursePrice(c.Request.Context(), courseID)
 	if err != nil {
 		if errors.Is(err, ordersdomain.ErrPriceNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, ordersdomain.ErrPriceNotFound.Error(), "")
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		return
 	}
 
@@ -109,19 +111,16 @@ func (h *Handler) GetCoursePrice(c *gin.Context) {
 }
 
 // CreateOrder initiates a course purchase transaction.
-// @ID commerceCreateOrder
 // @Summary Create course order
+// @Security SessionCookie
 // @Tags Commerce
 // @Accept json
 // @Produce json
 // @Param request body CreateOrderRequest true "Order creation payload"
 // @Success 201 {object} OrderResponse
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 409 {object} map[string]string
-// @Failure 503 {object} map[string]string
+// @Failure 400,401,403,404,409,413,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID commerceCreateOrder
 // @Router /api/commerce/orders [post]
 func (h *Handler) CreateOrder(c *gin.Context) {
 	principal, ok := authhttp.ResolvePrincipal(c, h.resolver)
@@ -129,29 +128,34 @@ func (h *Handler) CreateOrder(c *gin.Context) {
 		return
 	}
 	if !principal.EmailVerified {
-		c.JSON(http.StatusForbidden, gin.H{"error": authhttp.ErrEmailNotVerified.Error()})
+		httpapi.Fail(c, http.StatusForbidden, authhttp.ErrEmailNotVerified.Error(), "")
 		return
 	}
 
 	var req CreateOrderRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !httpapi.BindJSON(c, &req) {
 		return
 	}
 
 	order, err := h.store.CreateOrder(c.Request.Context(), principal.UserID, req.CourseID, req.IdempotencyKey)
 	if err != nil {
 		switch {
-		case errors.Is(err, ordersdomain.ErrAlreadyEntitled), errors.Is(err, ordersdomain.ErrIdempotencyMismatch), errors.Is(err, ordersdomain.ErrCourseNotForSale):
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-		case errors.Is(err, ordersdomain.ErrCourseNotFound), errors.Is(err, ordersdomain.ErrPriceNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		case errors.Is(err, ordersdomain.ErrAlreadyEntitled):
+			httpapi.Fail(c, http.StatusConflict, ordersdomain.ErrAlreadyEntitled.Error(), "")
+		case errors.Is(err, ordersdomain.ErrIdempotencyMismatch):
+			httpapi.Fail(c, http.StatusConflict, ordersdomain.ErrIdempotencyMismatch.Error(), "")
+		case errors.Is(err, ordersdomain.ErrCourseNotForSale):
+			httpapi.Fail(c, http.StatusConflict, ordersdomain.ErrCourseNotForSale.Error(), "")
+		case errors.Is(err, ordersdomain.ErrCourseNotFound):
+			httpapi.Fail(c, http.StatusNotFound, ordersdomain.ErrCourseNotFound.Error(), "")
+		case errors.Is(err, ordersdomain.ErrPriceNotFound):
+			httpapi.Fail(c, http.StatusNotFound, ordersdomain.ErrPriceNotFound.Error(), "")
 		case errors.Is(err, ordersdomain.ErrFreeCourseOrderNotAllowed):
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusBadRequest, ordersdomain.ErrFreeCourseOrderNotAllowed.Error(), "")
 		case errors.Is(err, ordersdomain.ErrUpstreamUnavailable):
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusServiceUnavailable, ordersdomain.ErrUpstreamUnavailable.Error(), "")
 		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		}
 		return
 	}
@@ -160,15 +164,15 @@ func (h *Handler) CreateOrder(c *gin.Context) {
 }
 
 // GetOrder fetches order transaction details.
-// @ID commerceGetOrder
 // @Summary Get order details
+// @Security SessionCookie
 // @Tags Commerce
 // @Produce json
 // @Param id path string true "Order ID"
 // @Success 200 {object} OrderResponse
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
+// @Failure 401,403,404,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID commerceGetOrder
 // @Router /api/commerce/orders/{id} [get]
 func (h *Handler) GetOrder(c *gin.Context) {
 	principal, ok := authhttp.ResolvePrincipal(c, h.resolver)
@@ -180,15 +184,15 @@ func (h *Handler) GetOrder(c *gin.Context) {
 	order, err := h.store.GetOrder(c.Request.Context(), orderID)
 	if err != nil {
 		if errors.Is(err, ordersdomain.ErrOrderNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, ordersdomain.ErrOrderNotFound.Error(), "")
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		return
 	}
 
 	if order.UserID != principal.UserID && !principal.IsAdmin() {
-		c.JSON(http.StatusForbidden, gin.H{"error": ordersdomain.ErrPermissionDenied.Error()})
+		httpapi.Fail(c, http.StatusForbidden, ordersdomain.ErrPermissionDenied.Error(), "")
 		return
 	}
 
@@ -196,14 +200,16 @@ func (h *Handler) GetOrder(c *gin.Context) {
 }
 
 // ListOrders lists orders belonging to the authenticated user.
-// @ID commerceListOrders
 // @Summary List current user orders
+// @Security SessionCookie
 // @Tags Commerce
 // @Produce json
 // @Param page query int false "Page number"
 // @Param limit query int false "Page size"
 // @Success 200 {object} OrderListResponse
-// @Failure 401 {object} map[string]string
+// @Failure 401,403,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID commerceListOrders
 // @Router /api/commerce/orders [get]
 func (h *Handler) ListOrders(c *gin.Context) {
 	principal, ok := authhttp.ResolvePrincipal(c, h.resolver)
@@ -222,7 +228,7 @@ func (h *Handler) ListOrders(c *gin.Context) {
 
 	items, total, err := h.store.ListOrders(c.Request.Context(), principal.UserID, page, limit)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		return
 	}
 
@@ -240,16 +246,15 @@ func (h *Handler) ListOrders(c *gin.Context) {
 }
 
 // CancelOrder cancels a pending_payment order owned by the authenticated user.
-// @ID commerceCancelOrder
 // @Summary Cancel pending payment order
+// @Security SessionCookie
 // @Tags Commerce
 // @Produce json
 // @Param id path string true "Order ID"
 // @Success 200 {object} OrderResponse
-// @Failure 401 {object} map[string]string
-// @Failure 403 {object} map[string]string
-// @Failure 404 {object} map[string]string
-// @Failure 409 {object} map[string]string
+// @Failure 401,403,404,409,500,503 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID commerceCancelOrder
 // @Router /api/commerce/orders/{id}/cancel [post]
 func (h *Handler) CancelOrder(c *gin.Context) {
 	principal, ok := authhttp.ResolvePrincipal(c, h.resolver)
@@ -262,13 +267,13 @@ func (h *Handler) CancelOrder(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, ordersdomain.ErrOrderNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusNotFound, ordersdomain.ErrOrderNotFound.Error(), "")
 		case errors.Is(err, ordersdomain.ErrPermissionDenied):
-			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusForbidden, ordersdomain.ErrPermissionDenied.Error(), "")
 		case errors.Is(err, ordersdomain.ErrOrderNotPending):
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusConflict, ordersdomain.ErrOrderNotPending.Error(), "")
 		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			httpapi.Fail(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 		}
 		return
 	}

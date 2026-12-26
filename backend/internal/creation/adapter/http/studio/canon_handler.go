@@ -5,6 +5,7 @@ import (
 
 	"github.com/StephenQiu30/apelles/backend/internal/creation/application"
 	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -48,13 +49,16 @@ func (h *Handler) registerCanonRoutes(workspace *gin.RouterGroup) {
 }
 
 // @Summary List an IP's settings and version histories
-// @ID studioListCanons
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
 // @Param ipId path string true "IP ID"
 // @Success 200 {object} CanonList
 // @Failure 401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioListCanons
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/canons [get]
 func (h *Handler) listCanons(c *gin.Context) {
 	items, err := h.canons.ListCanons(c.Request.Context(), workspaceActor(c), c.Param("ipId"))
@@ -66,7 +70,7 @@ func (h *Handler) listCanons(c *gin.Context) {
 }
 
 // @Summary Create a setting with its first draft
-// @ID studioCreateCanon
+// @Security SessionCookie
 // @Tags studio
 // @Accept json
 // @Produce json
@@ -75,10 +79,13 @@ func (h *Handler) listCanons(c *gin.Context) {
 // @Param body body CreateCanonRequest true "Setting and first version"
 // @Success 201 {object} domain.Canon
 // @Failure 400,401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioCreateCanon
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/canons [post]
 func (h *Handler) createCanon(c *gin.Context) {
 	var req CreateCanonRequest
-	if c.ShouldBindJSON(&req) != nil {
+	if httpapi.DecodeJSON(c, &req) != nil {
 		writeError(c, application.ErrInvalidCanon)
 		return
 	}
@@ -91,7 +98,7 @@ func (h *Handler) createCanon(c *gin.Context) {
 }
 
 // @Summary Submit another draft for a setting
-// @ID studioCreateCanonVersion
+// @Security SessionCookie
 // @Tags studio
 // @Accept json
 // @Produce json
@@ -101,10 +108,13 @@ func (h *Handler) createCanon(c *gin.Context) {
 // @Param body body CreateCanonVersionRequest true "New version"
 // @Success 201 {object} domain.CanonVersion
 // @Failure 400,401,403,404,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioCreateCanonVersion
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/canons/{canonId}/versions [post]
 func (h *Handler) createCanonVersion(c *gin.Context) {
 	var req CreateCanonVersionRequest
-	if c.ShouldBindJSON(&req) != nil {
+	if httpapi.DecodeJSON(c, &req) != nil {
 		writeError(c, application.ErrInvalidCanon)
 		return
 	}
@@ -117,7 +127,7 @@ func (h *Handler) createCanonVersion(c *gin.Context) {
 }
 
 // @Summary Approve a setting version against the expected current version
-// @ID studioApproveCanon
+// @Security SessionCookie
 // @Tags studio
 // @Accept json
 // @Produce json
@@ -128,10 +138,13 @@ func (h *Handler) createCanonVersion(c *gin.Context) {
 // @Param body body ApproveCanonRequest true "Previously observed current version ID"
 // @Success 200 {object} domain.CanonVersion
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioApproveCanon
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/canons/{canonId}/versions/{versionId}/approval [post]
 func (h *Handler) approveCanon(c *gin.Context) {
 	var req ApproveCanonRequest
-	if c.ShouldBindJSON(&req) != nil {
+	if httpapi.DecodeJSON(c, &req) != nil {
 		writeError(c, application.ErrInvalidCanon)
 		return
 	}
@@ -144,13 +157,16 @@ func (h *Handler) approveCanon(c *gin.Context) {
 }
 
 // @Summary List currently approved versions for production
-// @ID studioListConfirmedCanons
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
 // @Param ipId path string true "IP ID"
 // @Success 200 {object} ConfirmedCanonList
 // @Failure 401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioListConfirmedCanons
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/canons/confirmed [get]
 func (h *Handler) listConfirmedCanons(c *gin.Context) {
 	items, err := h.canons.ListConfirmedCanons(c.Request.Context(), workspaceActor(c), c.Param("ipId"))
@@ -162,7 +178,7 @@ func (h *Handler) listConfirmedCanons(c *gin.Context) {
 }
 
 // @Summary Resolve an exact approved setting version
-// @ID studioGetCanonReference
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
@@ -171,6 +187,9 @@ func (h *Handler) listConfirmedCanons(c *gin.Context) {
 // @Param versionId path string true "Referenced version ID"
 // @Success 200 {object} domain.CanonReference
 // @Failure 401,403,404,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioGetCanonReference
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/canons/{canonId}/versions/{versionId} [get]
 func (h *Handler) getCanonReference(c *gin.Context) {
 	ref, err := h.canons.ReadCanon(c.Request.Context(), workspaceActor(c), c.Param("ipId"), c.Param("canonId"), c.Param("versionId"))
@@ -182,7 +201,7 @@ func (h *Handler) getCanonReference(c *gin.Context) {
 }
 
 // @Summary Grant setting review permission for an assigned IP member
-// @ID studioGrantCanonReviewer
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
@@ -190,13 +209,16 @@ func (h *Handler) getCanonReference(c *gin.Context) {
 // @Param userId path string true "Assigned member ID"
 // @Success 204
 // @Failure 401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioGrantCanonReviewer
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/members/{userId}/canon-reviewer [put]
 func (h *Handler) grantCanonReviewer(c *gin.Context) {
 	h.setCanonReviewer(c, true)
 }
 
 // @Summary Revoke setting review permission for an assigned IP member
-// @ID studioRevokeCanonReviewer
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "Workspace ID"
@@ -204,6 +226,9 @@ func (h *Handler) grantCanonReviewer(c *gin.Context) {
 // @Param userId path string true "Assigned member ID"
 // @Success 204
 // @Failure 401,403,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioRevokeCanonReviewer
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/members/{userId}/canon-reviewer [delete]
 func (h *Handler) revokeCanonReviewer(c *gin.Context) {
 	h.setCanonReviewer(c, false)

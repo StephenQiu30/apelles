@@ -3,6 +3,7 @@ package courses
 import (
 	"time"
 
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	coursesapp "github.com/StephenQiu30/apelles/backend/internal/learning/application/courses"
 	coursesdomain "github.com/StephenQiu30/apelles/backend/internal/learning/domain/courses"
 )
@@ -130,8 +131,4 @@ type CourseMutationResponse struct {
 }
 
 // ErrorResponse conveys failure details without leaking internal traces.
-type ErrorResponse struct {
-	Error     string `json:"error" example:"bad_request"`
-	Message   string `json:"message" example:"Operation could not be completed"`
-	RequestID string `json:"requestId,omitempty"`
-}
+type ErrorResponse = httpapi.ErrorResponse

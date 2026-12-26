@@ -39,7 +39,7 @@ func TestBackendRunsIndependentlyWhenAgentDisabled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var workers sync.WaitGroup
-	accounts := identity.New(nil, identity.Config{})
+	accounts := identity.New(nil, nil, identity.Config{})
 
 	router := app.New(nil, accounts, app.Options{
 		Lifecycle:  ctx,

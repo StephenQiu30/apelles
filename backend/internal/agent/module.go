@@ -42,8 +42,11 @@ func New(pool *pgxpool.Pool, cfg Config, resolve identity.SessionResolver) *Modu
 			if errors.Is(err, identity.ErrInactiveAccount) {
 				return nil, assistant.ErrAccountSuspended
 			}
-			if err != nil {
+			if errors.Is(err, identity.ErrInvalidSession) {
 				return nil, assistant.ErrUnauthorized
+			}
+			if err != nil {
+				return nil, assistant.ErrIdentityUnavailable
 			}
 			return &assistant.Actor{
 				UserID:        actor.ID,

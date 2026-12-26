@@ -54,11 +54,11 @@ func New(pool *pgxpool.Pool, resolve identity.SessionResolver, grants coursesapp
 		ProgressStore:         progresspg.NewPostgresStore(pool),
 		Entitlements:          grants,
 		Authenticator: func(ctx context.Context, r *http.Request) (*authhttp.Principal, error) {
-			cookie, err := r.Cookie(identity.SessionCookieName)
-			if err != nil || cookie.Value == "" {
+			token := identity.SessionToken(r)
+			if token == "" {
 				return nil, nil
 			}
-			actor, err := resolve(ctx, cookie.Value)
+			actor, err := resolve(ctx, token)
 			switch {
 			case errors.Is(err, identity.ErrInvalidSession):
 				return nil, authhttp.ErrUnauthenticated

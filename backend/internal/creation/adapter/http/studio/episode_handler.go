@@ -3,6 +3,7 @@ package studio
 import (
 	"github.com/StephenQiu30/apelles/backend/internal/creation/application"
 	"github.com/StephenQiu30/apelles/backend/internal/creation/domain"
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -44,13 +45,16 @@ func (h *Handler) registerEpisodeRoutes(workspace *gin.RouterGroup) {
 }
 
 // @Summary List works in this IP
-// @ID studioListWorks
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "workspaceId"
 // @Param ipId path string true "ipId"
 // @Success 200 {object} WorkList
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioListWorks
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/works [get]
 func (h *Handler) listWorks(c *gin.Context) {
 	item, err := h.episodes.ListWorks(c.Request.Context(), workspaceActor(c), c.Param("ipId"))
@@ -62,7 +66,7 @@ func (h *Handler) listWorks(c *gin.Context) {
 }
 
 // @Summary Create a work and its pilot episode
-// @ID studioCreateEpisode
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "workspaceId"
@@ -71,10 +75,13 @@ func (h *Handler) listWorks(c *gin.Context) {
 // @Param body body CreateEpisodeRequest true "Revision input"
 // @Success 201 {object} domain.Work
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioCreateEpisode
 // @Router /api/studio/workspaces/{workspaceId}/ips/{ipId}/works [post]
 func (h *Handler) createEpisode(c *gin.Context) {
 	var body CreateEpisodeRequest
-	if c.ShouldBindJSON(&body) != nil {
+	if httpapi.DecodeJSON(c, &body) != nil {
 		writeError(c, domain.ErrWorkInput)
 		return
 	}
@@ -87,7 +94,7 @@ func (h *Handler) createEpisode(c *gin.Context) {
 }
 
 // @Summary Get episode scripts and the selected storyboard
-// @ID studioGetWork
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "workspaceId"
@@ -95,6 +102,9 @@ func (h *Handler) createEpisode(c *gin.Context) {
 // @Param boardVersionId query string false "Historical storyboard version"
 // @Success 200 {object} domain.WorkDetail
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioGetWork
 // @Router /api/studio/workspaces/{workspaceId}/works/{workId} [get]
 func (h *Handler) getWork(c *gin.Context) {
 	item, err := h.episodes.ReadWork(c.Request.Context(), workspaceActor(c), c.Param("workId"), c.Query("boardVersionId"))
@@ -106,7 +116,7 @@ func (h *Handler) getWork(c *gin.Context) {
 }
 
 // @Summary Save a script revision
-// @ID studioSaveScript
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "workspaceId"
@@ -115,10 +125,13 @@ func (h *Handler) getWork(c *gin.Context) {
 // @Param body body SaveScriptRequest true "Revision input"
 // @Success 201 {object} domain.ScriptVersion
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioSaveScript
 // @Router /api/studio/workspaces/{workspaceId}/works/{workId}/scripts [post]
 func (h *Handler) saveScript(c *gin.Context) {
 	var body SaveScriptRequest
-	if c.ShouldBindJSON(&body) != nil {
+	if httpapi.DecodeJSON(c, &body) != nil {
 		writeError(c, domain.ErrWorkInput)
 		return
 	}
@@ -131,7 +144,7 @@ func (h *Handler) saveScript(c *gin.Context) {
 }
 
 // @Summary Save ordered shots for an exact script version
-// @ID studioSaveStoryboard
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "workspaceId"
@@ -140,10 +153,13 @@ func (h *Handler) saveScript(c *gin.Context) {
 // @Param body body SaveStoryboardRequest true "Revision input"
 // @Success 201 {object} domain.StoryboardVersion
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioSaveStoryboard
 // @Router /api/studio/workspaces/{workspaceId}/works/{workId}/storyboards [post]
 func (h *Handler) saveStoryboard(c *gin.Context) {
 	var body SaveStoryboardRequest
-	if c.ShouldBindJSON(&body) != nil {
+	if httpapi.DecodeJSON(c, &body) != nil {
 		writeError(c, domain.ErrWorkInput)
 		return
 	}
@@ -156,7 +172,7 @@ func (h *Handler) saveStoryboard(c *gin.Context) {
 }
 
 // @Summary List authorized candidate media
-// @ID studioListShotCandidates
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "workspaceId"
@@ -164,6 +180,9 @@ func (h *Handler) saveStoryboard(c *gin.Context) {
 // @Param shotId path string true "shotId"
 // @Success 200 {object} CandidateList
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioListShotCandidates
 // @Router /api/studio/workspaces/{workspaceId}/works/{workId}/shots/{shotId}/candidates [get]
 func (h *Handler) listShotCandidates(c *gin.Context) {
 	item, err := h.episodes.ListCandidates(c.Request.Context(), workspaceActor(c), c.Param("workId"), c.Param("shotId"))
@@ -175,7 +194,7 @@ func (h *Handler) listShotCandidates(c *gin.Context) {
 }
 
 // @Summary Register a candidate for one shot revision
-// @ID studioAddShotCandidate
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "workspaceId"
@@ -185,10 +204,13 @@ func (h *Handler) listShotCandidates(c *gin.Context) {
 // @Param body body AddCandidateRequest true "Revision input"
 // @Success 201 {object} domain.ShotCandidate
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioAddShotCandidate
 // @Router /api/studio/workspaces/{workspaceId}/works/{workId}/shots/{shotId}/candidates [post]
 func (h *Handler) addShotCandidate(c *gin.Context) {
 	var body AddCandidateRequest
-	if c.ShouldBindJSON(&body) != nil {
+	if httpapi.DecodeJSON(c, &body) != nil {
 		writeError(c, domain.ErrWorkInput)
 		return
 	}
@@ -201,7 +223,7 @@ func (h *Handler) addShotCandidate(c *gin.Context) {
 }
 
 // @Summary Adopt media and confirm the shot revision
-// @ID studioSaveShot
+// @Security SessionCookie
 // @Tags studio
 // @Produce json
 // @Param workspaceId path string true "workspaceId"
@@ -211,10 +233,13 @@ func (h *Handler) addShotCandidate(c *gin.Context) {
 // @Param body body application.ShotSelection true "Revision input"
 // @Success 201 {object} domain.StoryboardVersion
 // @Failure 400,401,403,404,409,503 {object} ErrorResponse
+// @Failure 500 {object} httpapi.ErrorResponse
+// @Header all {string} X-Request-ID "Server request identifier"
+// @ID studioSaveShot
 // @Router /api/studio/workspaces/{workspaceId}/works/{workId}/shots/{shotId}/revisions [post]
 func (h *Handler) saveShot(c *gin.Context) {
 	var body application.ShotSelection
-	if c.ShouldBindJSON(&body) != nil {
+	if httpapi.DecodeJSON(c, &body) != nil {
 		writeError(c, domain.ErrWorkInput)
 		return
 	}

@@ -83,11 +83,7 @@ func New(pool *pgxpool.Pool, grants *Grants, resolve identity.SessionResolver, c
 
 func sessionAuthenticator(resolve identity.SessionResolver) authhttp.Resolver {
 	return func(c *gin.Context) (*authhttp.Principal, error) {
-		token, err := c.Cookie(identity.SessionCookieName)
-		if err != nil {
-			return nil, authhttp.ErrUnauthenticated
-		}
-		actor, err := resolve(c.Request.Context(), token)
+		actor, err := resolve.FromRequest(c.Request)
 		switch {
 		case errors.Is(err, identity.ErrInvalidSession):
 			return nil, authhttp.ErrUnauthenticated

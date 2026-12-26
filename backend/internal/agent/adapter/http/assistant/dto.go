@@ -1,6 +1,11 @@
 package assistant
 
-import "time"
+import (
+	"time"
+
+	"github.com/StephenQiu30/apelles/backend/internal/infra/httpapi"
+	"github.com/gin-gonic/gin"
+)
 
 // UpdateModelRequest defines admin updates to a model's enabled status or price version.
 type UpdateModelRequest struct {
@@ -48,6 +53,12 @@ type StandardResponse struct {
 
 // ErrorResponse represents a structured API error response.
 type ErrorResponse struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
+	Code int `json:"code"`
+	httpapi.ErrorResponse
+}
+
+func fail(c *gin.Context, status int, code, message string) {
+	c.AbortWithStatusJSON(status, ErrorResponse{
+		Code: status, ErrorResponse: httpapi.NewError(c, code, message),
+	})
 }

@@ -82,13 +82,14 @@ func newAssetFixture(t *testing.T) *assetFixture {
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_URL is required for the PostgreSQL integration test")
 	}
-	pool, err := postgres.Open(t.Context(), dsn)
+	db, err := postgres.Open(t.Context(), dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(pool.Close)
+	t.Cleanup(db.Close)
+	pool := db.Pool
 	f := &assetFixture{t: t, pool: pool, bucket: &testAssetBucket{objects: make(map[string][]testAssetObject)}, workspace: rand.Text(), otherWorkspace: rand.Text(), ip: rand.Text()}
-	accounts := identity.New(pool, identity.Config{})
+	accounts := identity.New(pool, db.GORM, identity.Config{})
 	f.router = app.New(pool, accounts, app.Options{AssetStorage: f.bucket})
 	user := func(label string) (string, *http.Cookie) {
 		email := label + "-" + f.workspace + "@example.test"
