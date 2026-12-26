@@ -20,11 +20,11 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: `${brandFullTitle} · 课程学习与交流社区`,
+    default: `${brandFullTitle} · 社区`,
     template: `%s · ${brandFullTitle}`,
   },
   description: projectDescription,
-  icons: {icon: '/design/learnis-mark.svg'},
+  icons: {icon: '/social/apelles.svg'},
 };
 
 export default async function RootLayout({

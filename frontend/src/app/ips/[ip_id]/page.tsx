@@ -68,7 +68,7 @@ export default async function PublicIPPage({params}: PageProps) {
         </Layout>
       )}
       <Button asChild variant="outline">
-        <Link href="/">返回孵化中心</Link>
+        <Link href="/incubation">返回孵化中心</Link>
       </Button>
     </Layout>
   );

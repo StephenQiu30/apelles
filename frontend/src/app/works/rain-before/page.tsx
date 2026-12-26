@@ -25,7 +25,7 @@ export default function ConceptPage() {
     <Layout as="article" flow="stack" className="mx-auto w-full gap-8 pb-8">
       <Layout>
         <Button asChild variant="link" size="lg" className="px-0">
-          <Link href="/#works">
+          <Link href="/incubation#works">
             <ArrowLeftIcon data-icon="inline-start" aria-hidden />
             返回孵化首页
           </Link>

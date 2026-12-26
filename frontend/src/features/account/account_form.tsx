@@ -917,7 +917,7 @@ export function AccountForm({
 
             <TabsContent value="login" className="pt-5">
               <Layout className="mb-5 space-y-1">
-                <CardTitle>登录学屿账号</CardTitle>
+                <CardTitle>登录 Apelles 账号</CardTitle>
                 <CardDescription>
                   使用注册邮箱与密码登录，访问课程学习、订单与社区互动。
                 </CardDescription>

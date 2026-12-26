@@ -30,7 +30,7 @@ export default async function PublishedWorkPage({
       <Layout as="section" className="mx-auto max-w-4xl space-y-4 py-16">
         <Heading level={1}>作品暂未公开</Heading>
         <Button asChild variant="outline">
-          <Link href="/">返回孵化中心</Link>
+          <Link href="/incubation">返回孵化中心</Link>
         </Button>
       </Layout>
     );
@@ -110,7 +110,7 @@ export default async function PublishedWorkPage({
       </Layout>
       <WorkEvidencePanel workId={workId} />
       <Button asChild variant="outline">
-        <Link href="/">返回孵化中心</Link>
+        <Link href="/incubation">返回孵化中心</Link>
       </Button>
     </Layout>
   );

@@ -1,25 +1,15 @@
-import type {Metadata} from 'next';
+import {connection} from 'next/server';
 import {getServerSession} from '@/lib/auth/session';
-import {IncubationLanding} from '@/features/incubation/incubation_landing';
-import {getServerRequestOptions} from '@/lib/request/server';
-import {listPublishedWorks} from '@/services/generated/api/works';
-export const metadata: Metadata = {
-  title: '原创 IP 孵化中心',
-  description: '看原创作品，也看它如何从设定、分镜走到成片。',
-};
+import {SocialApp} from '@/features/social/social_app';
+import {socialTitle, socialView} from '@/features/social/navigation';
+
+export async function generateMetadata({searchParams}: PageProps<'/'>) {
+  const {view} = await searchParams;
+  const active = socialView(Array.isArray(view) ? view[0] : view);
+  return {title: {absolute: socialTitle(active)}};
+}
+
 export default async function HomePage() {
-  let works: Api.Release[] = [];
-  let catalogFailed = false;
-  try {
-    works = await listPublishedWorks(await getServerRequestOptions());
-  } catch {
-    catalogFailed = true;
-  }
-  return (
-    <IncubationLanding
-      works={works}
-      user={await getServerSession()}
-      catalogFailed={catalogFailed}
-    />
-  );
+  await connection();
+  return <SocialApp user={await getServerSession()} />;
 }

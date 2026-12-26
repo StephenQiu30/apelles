@@ -1,3 +1,5 @@
+'use client';
+import {usePathname} from 'next/navigation';
 import {Layout} from '@/components/layout/layout';
 import type {ReactNode} from 'react';
 import {Content} from '@/components/layout/content';
@@ -13,6 +15,8 @@ export function BasicLayout({
   children: ReactNode;
   user: SessionUser | null;
 }) {
+  const pathname = usePathname();
+  if (pathname === '/') return children;
   return (
     <Layout flow="stack" className="min-h-dvh">
       <Button

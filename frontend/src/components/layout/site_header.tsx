@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import {toast} from 'sonner';
 import {cn} from 'cn';
-import {LearnisLogo} from '@/components/brand/learnis_logo';
+import {ApellesLogo} from '@/components/brand/apelles_logo';
 import {Avatar, AvatarFallback} from '@/components/ui/avatar';
 import {Button} from '@/components/ui/button';
 import {
@@ -64,19 +64,22 @@ const PRIMARY_NAV = [
     match: (p: string) => p === '/',
   },
   {
-    href: '/#works',
+    href: '/incubation#works',
     label: '原创作品',
     match: (p: string) =>
-      p === '/#works' || p.startsWith('/works/') || p.startsWith('/ips/'),
+      p === '/incubation' ||
+      p === '/incubation#works' ||
+      p.startsWith('/works/') ||
+      p.startsWith('/ips/'),
   },
   {
-    href: '/#production',
+    href: '/incubation#production',
     label: '制作拆解',
-    match: (p: string) => p === '/#production',
+    match: (p: string) => p === '/incubation#production',
   },
   {
     href: '/community',
-    label: '社区',
+    label: '讨论区',
     match: (p: string) =>
       p.startsWith('/community') ||
       (p.startsWith('/topics') && p !== '/topics/services'),
@@ -129,7 +132,8 @@ function PrimaryNavigation({
       >
         {PRIMARY_NAV.map((item) => {
           const active = item.match(
-            pathname === '/' && ['#works', '#production'].includes(hash)
+            pathname === '/incubation' &&
+              ['#works', '#production'].includes(hash)
               ? pathname + hash
               : pathname,
           );
@@ -201,11 +205,11 @@ export function Navbar({initialUser: user}: NavbarProps) {
       as="header"
       className="sticky top-0 z-40 bg-card/95 backdrop-blur-xs shadow-[0_1px_0_var(--border)]"
     >
-      {pathname === '/' && announcementOpen && (
+      {pathname === '/incubation' && announcementOpen && (
         <Layout className="portal-announcement">
           <Link href="/works/rain-before">
             <MegaphoneIcon size={15} aria-hidden />
-            学屿原创 IP 孵化中心
+            Apelles 原创 IP 孵化中心
             <Text className="hidden sm:inline">
               {' '}
               · 《雨停之前》概念档案开放阅读
@@ -229,10 +233,10 @@ export function Navbar({initialUser: user}: NavbarProps) {
       >
         <Link
           href="/"
-          aria-label="学屿首页"
+          aria-label="Apelles 首页"
           className="inline-flex min-h-11 w-fit shrink-0 items-center rounded-md py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          <LearnisLogo variant="lockup" markSize={28} />
+          <ApellesLogo variant="lockup" markSize={28} />
         </Link>
 
         <PrimaryNavigation pathname={pathname} />
@@ -373,7 +377,7 @@ export function Navbar({initialUser: user}: NavbarProps) {
             >
               <SheetHeader>
                 <SheetTitle>
-                  <LearnisLogo variant="lockup" markSize={24} />
+                  <ApellesLogo variant="lockup" markSize={24} />
                 </SheetTitle>
               </SheetHeader>
               <Layout flow="stack" className="gap-1 px-4">

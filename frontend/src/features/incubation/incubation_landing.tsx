@@ -80,7 +80,7 @@ export function IncubationLanding({
                 {user?.nickname || '我的创作空间'}
               </CardTitle>
               <CardDescription>
-                {user ? '学屿创作成员' : '登录后继续学习与制作'}
+                {user ? 'Apelles 创作成员' : '登录后继续学习与制作'}
               </CardDescription>
             </CardHeader>
             <CardContent className="mt-auto grid grid-cols-4 gap-1 border-t border-border pt-3">
@@ -95,7 +95,7 @@ export function IncubationLanding({
               <Separator />
               <Button asChild variant="ghost" className="self-start">
                 <Link href={user ? '/dashboard' : '/account'}>
-                  {user ? '进入制作工作台' : '登录学屿'}
+                  {user ? '进入制作工作台' : '登录 Apelles'}
                   <ArrowRightIcon data-icon="inline-end" />
                 </Link>
               </Button>
@@ -222,7 +222,7 @@ export function IncubationLanding({
               <Alert>
                 <AlertDescription>
                   作品目录暂时无法读取。
-                  <Layout as="a" href="/" className="underline">
+                  <Layout as="a" href="/incubation" className="underline">
                     重新加载
                   </Layout>
                 </AlertDescription>

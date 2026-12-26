@@ -36,7 +36,7 @@ export default async function AccountPage({searchParams}: AccountPageProps) {
         <Text as="p" className="text-sm leading-6 text-muted-foreground">
           {user
             ? '管理公开昵称、邮箱验证状态、讲师邀请资格与快捷学习入口。'
-            : '登录或注册学屿账号，验证邮箱后即可参与社区讨论与课程学习。'}
+            : '登录或注册 Apelles 账号，验证邮箱后即可参与社区讨论与课程学习。'}
         </Text>
       </Layout>
 

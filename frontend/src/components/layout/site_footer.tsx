@@ -1,6 +1,6 @@
 import {Layout} from '@/components/layout/layout';
 import Link from 'next/link';
-import {LearnisLogo} from '@/components/brand/learnis_logo';
+import {ApellesLogo} from '@/components/brand/apelles_logo';
 import {Button} from '@/components/ui/button';
 
 const FOOTER_LINKS = [
@@ -16,7 +16,7 @@ export function Footer() {
         flow="stack"
         className="layout-container gap-2 pt-4 pb-6 text-sm text-muted-foreground md:min-h-[84px] md:flex-row md:items-center md:justify-between md:gap-7 md:py-5"
       >
-        <LearnisLogo variant="lockup" markSize={22} showEnglish />
+        <ApellesLogo variant="lockup" markSize={22} />
         <Layout
           as="nav"
           flow="row"
